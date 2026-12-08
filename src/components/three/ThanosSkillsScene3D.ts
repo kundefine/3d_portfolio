@@ -1,17 +1,9 @@
 import * as THREE from 'three';
 import { CinematicState, DirectorOverrides } from '../../types/cinematic';
+import { SKILLS_CATALOG, SkillCatalogItem } from '../../data/skillsCatalog';
 
 export const THANOS_THRONE_IMAGE_PATH =
   '/assets/aistudio/Thanos-Chair-Throne_8d611bb4.jpg';
-
-export const INFINITY_STONE_COLORS = [
-  '#c084fc', // 0: Power Stone (Purple)
-  '#38bdf8', // 1: Space Stone (Blue)
-  '#f43f5e', // 2: Reality Stone (Crimson Red)
-  '#34d399', // 3: Time Stone (Emerald Green)
-  '#facc15', // 4: Mind Stone (Gold Yellow)
-  '#fb923c', // 5: Soul Stone (Amber Orange)
-] as const;
 
 interface AsteroidOrbiterData {
   angle: number;
@@ -24,8 +16,18 @@ interface AsteroidOrbiterData {
   rotSpeed: number;
 }
 
+interface Skill3DBeaconNode {
+  skill: SkillCatalogItem;
+  rootGroup: THREE.Group;
+  frameEdgeMat: THREE.LineBasicMaterial;
+  frontMat: THREE.MeshBasicMaterial;
+  extrudeBackMat: THREE.MeshBasicMaterial;
+  orbitAngle: number;
+  verticalPhase: number;
+}
+
 const _dummyObj = new THREE.Object3D();
-const _stoneColorTarget = new THREE.Color('#ef4444');
+const _stoneColorTarget = new THREE.Color('#00e5ff');
 
 function fract(x: number): number {
   return x - Math.floor(x);
@@ -36,169 +38,203 @@ function hash3(x: number, y: number, z: number): number {
   return fract(n);
 }
 
-function smoothBox(
-  u: number,
-  v: number,
-  uMin: number,
-  uMax: number,
-  vMin: number,
-  vMax: number,
-  feather = 0.025
-): number {
-  const ux =
-    THREE.MathUtils.smoothstep(u, uMin - feather, uMin + feather) *
-    (1.0 - THREE.MathUtils.smoothstep(u, uMax - feather, uMax + feather));
-  const vy =
-    THREE.MathUtils.smoothstep(v, vMin - feather, vMin + feather) *
-    (1.0 - THREE.MathUtils.smoothstep(v, vMax - feather, vMax + feather));
-  return ux * vy;
-}
-
-function gaussian2D(
-  u: number,
-  v: number,
-  cu: number,
-  cv: number,
-  ru: number,
-  rv: number
-): number {
-  const du = (u - cu) / ru;
-  const dv = (v - cv) / rv;
-  return Math.exp(-(du * du + dv * dv));
-}
-
 /**
- * Computes the exact silhouette mask and 3D anatomical/architectural depth relief (0..1)
- * for Thanos sitting in his hovering Space Chair Throne in Thanos-Chair-Throne_8d611bb4.jpg.
- * Note: u in [0..1] across the central square crop of Thanos-Chair-Throne_8d611bb4.jpg,
- * where u=0.5 is horizontal center and v=0 is bottom, v=1 is top.
+ * Lofted cross-section profile station for the futuristic hypersonic stealth aircraft
+ * matching /assets/aistudio/aircarft_6ac567d8.png
  */
-function computeThanosThroneMaskAndDepth(
-  u: number,
-  v: number,
-  r: number,
-  g: number,
-  b: number
-): { mask: number; depth: number; thrusterGlow: number } {
-  // 1. Twin Upper Stone Throne Backrest Horns & Center Backrest
-  const leftBackHorn = smoothBox(u, v, 0.365, 0.455, 0.64, 0.955, 0.022);
-  const rightBackHorn = smoothBox(u, v, 0.545, 0.635, 0.64, 0.945, 0.022);
-  const midBackrest = smoothBox(u, v, 0.375, 0.625, 0.60, 0.855, 0.025);
-  const backrestMask = Math.max(leftBackHorn, rightBackHorn, midBackrest);
+interface FuselageStation {
+  z: number;
+  halfWidth: number;
+  topY: number;
+  chineY: number;
+  bottomY: number;
+  ridgeWidthFactor?: number;
+}
 
-  // 2. Thanos Helmeted Head & Shoulders / Chest Armor
-  const headDome = gaussian2D(u, v, 0.498, 0.705, 0.055, 0.085);
-  const torsoShoulders = gaussian2D(u, v, 0.50, 0.565, 0.21, 0.125);
-  const chestPlate = gaussian2D(u, v, 0.50, 0.55, 0.14, 0.10);
+function buildLoftedTriangulatedGeometry(
+  stations: FuselageStation[],
+  radialSegments = 14
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
 
-  // 3. Left & Right Hovering Stone Armrests + Thanos's Gauntleted Hands + Underside Thruster Plumes
-  const leftArmrest = gaussian2D(u, v, 0.255, 0.535, 0.095, 0.085);
-  const rightArmrest = gaussian2D(u, v, 0.745, 0.525, 0.095, 0.085);
-  const leftForearm = gaussian2D(u, v, 0.32, 0.585, 0.09, 0.065);
-  const rightForearm = gaussian2D(u, v, 0.68, 0.575, 0.09, 0.065);
+  const numStations = stations.length;
+  const ringVerts = radialSegments;
 
-  // 4. Seated Armored Legs, Knees & Boots (projecting furthest forward in 3D space!)
-  const leftLegKnee = gaussian2D(u, v, 0.395, 0.365, 0.075, 0.155);
-  const rightLegKnee = gaussian2D(u, v, 0.605, 0.365, 0.075, 0.155);
-  const pelvisSeat = smoothBox(u, v, 0.33, 0.67, 0.23, 0.52, 0.035);
+  for (let s = 0; s < numStations; s++) {
+    const st = stations[s];
+    const u = s / Math.max(1, numStations - 1);
+    const ridgeFactor = st.ridgeWidthFactor ?? 0.52;
 
-  // 5. Sculpted Floating Stone Throne Pedestal & Tapered Bottom Keel
-  const pedestalPlatform = smoothBox(u, v, 0.285, 0.71, 0.12, 0.25, 0.028);
-  const lowerKeel = gaussian2D(u, v, 0.498, 0.095, 0.13, 0.085);
+    for (let r = 0; r < ringVerts; r++) {
+      const theta = (r / ringVerts) * Math.PI * 2;
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
 
-  const rawShape = Math.max(
-    backrestMask * 0.95,
-    THREE.MathUtils.smoothstep(headDome, 0.18, 0.52),
-    THREE.MathUtils.smoothstep(torsoShoulders, 0.22, 0.52),
-    THREE.MathUtils.smoothstep(leftArmrest, 0.2, 0.52),
-    THREE.MathUtils.smoothstep(rightArmrest, 0.2, 0.52),
-    THREE.MathUtils.smoothstep(leftForearm, 0.22, 0.55),
-    THREE.MathUtils.smoothstep(rightForearm, 0.22, 0.55),
-    THREE.MathUtils.smoothstep(leftLegKnee, 0.18, 0.48),
-    THREE.MathUtils.smoothstep(rightLegKnee, 0.18, 0.48),
-    pelvisSeat,
-    pedestalPlatform,
-    THREE.MathUtils.smoothstep(lowerKeel, 0.22, 0.55)
-  );
+      const absSin = Math.abs(sinT);
+      const signX = sinT >= 0 ? 1 : -1;
 
-  // Detect bright blue hover-thruster jets under the armrests and base (where blue > red * 1.35)
-  const blueDominance = Math.max(0, b - r * 0.85);
-  const isThrusterZone =
-    (v > 0.08 && v < 0.20 && u > 0.30 && u < 0.70) ||
-    (v > 0.26 && v < 0.56 && (u < 0.38 || u > 0.62));
-  const thrusterGlow = isThrusterZone
-    ? THREE.MathUtils.clamp(blueDominance * 2.2, 0, 1)
-    : 0;
+      let x = signX * Math.pow(absSin, 0.82) * st.halfWidth;
+      let y = 0;
 
-  // Reject background red/crimson galaxy nebula around the outer silhouette edges
-  const redNebulaExcess = Math.max(0, r - Math.max(g, b) * 1.18);
-  const edgeRejection = rawShape < 0.78 ? redNebulaExcess * 1.85 : 0.0;
-  const mask = THREE.MathUtils.clamp(
-    rawShape - edgeRejection + thrusterGlow * 0.85,
-    0,
-    1
-  );
+      if (cosT >= 0) {
+        const crown = Math.pow(cosT, 0.75 + (1.0 - ridgeFactor) * 0.6);
+        y = THREE.MathUtils.lerp(st.chineY, st.topY, crown);
+        if (cosT > 0.65) {
+          x *= 0.85 + ridgeFactor * 0.15;
+        }
+      } else {
+        const belly = Math.pow(-cosT, 0.72);
+        y = THREE.MathUtils.lerp(st.chineY, st.bottomY, belly);
+      }
 
-  // 3D Depth Relief Hierarchy (0 = recessed backrest, 1 = forward knees, boots & armrests)
-  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-  const depth = THREE.MathUtils.clamp(
-    backrestMask * 0.44 +
-      chestPlate * 0.38 +
-      THREE.MathUtils.smoothstep(headDome, 0.1, 0.8) * 0.42 +
-      THREE.MathUtils.smoothstep(leftArmrest + rightArmrest, 0.15, 0.8) * 0.52 +
-      THREE.MathUtils.smoothstep(leftLegKnee + rightLegKnee, 0.15, 0.8) * 0.56 +
-      pedestalPlatform * 0.46 +
-      luma * 0.22,
-    0,
-    1
-  );
+      positions.push(x, y, st.z);
+      uvs.push(u, r / ringVerts);
+    }
+  }
 
-  return { mask, depth, thrusterGlow };
+  for (let s = 0; s < numStations - 1; s++) {
+    const rowA = s * ringVerts;
+    const rowB = (s + 1) * ringVerts;
+
+    for (let r = 0; r < ringVerts; r++) {
+      const nextR = (r + 1) % ringVerts;
+      const a0 = rowA + r;
+      const a1 = rowA + nextR;
+      const b0 = rowB + r;
+      const b1 = rowB + nextR;
+
+      if (r < ringVerts / 2) {
+        indices.push(a0, b0, b1);
+        indices.push(a0, b1, a1);
+      } else {
+        indices.push(a0, b0, a1);
+        indices.push(a1, b0, b1);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildTriangulatedAirfoilWing(
+  rootLeadingZ: number,
+  rootTrailingZ: number,
+  rootX: number,
+  rootY: number,
+  rootThickness: number,
+  tipLeadingZ: number,
+  tipTrailingZ: number,
+  tipX: number,
+  tipY: number,
+  tipThickness: number,
+  spanSteps = 6,
+  chordSteps = 5
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const ringCols = chordSteps * 2;
+
+  for (let i = 0; i <= spanSteps; i++) {
+    const s = i / spanSteps;
+    const leadZ = THREE.MathUtils.lerp(rootLeadingZ, tipLeadingZ, s);
+    const trailZ = THREE.MathUtils.lerp(rootTrailingZ, tipTrailingZ, s);
+    const x = THREE.MathUtils.lerp(rootX, tipX, s);
+    const baseY = THREE.MathUtils.lerp(rootY, tipY, s);
+    const thick = THREE.MathUtils.lerp(rootThickness, tipThickness, s);
+
+    for (let j = 0; j < ringCols; j++) {
+      const angle = (j / ringCols) * Math.PI * 2;
+      const c = 0.5 - 0.5 * Math.cos(angle);
+      const z = THREE.MathUtils.lerp(leadZ, trailZ, c);
+      const camberEnv = Math.sin(Math.PI * Math.pow(c, 0.72));
+      const yOffset = Math.sin(angle) * thick * 0.5 * camberEnv;
+
+      positions.push(x, baseY + yOffset, z);
+    }
+  }
+
+  for (let i = 0; i < spanSteps; i++) {
+    const rowA = i * ringCols;
+    const rowB = (i + 1) * ringCols;
+
+    for (let j = 0; j < ringCols; j++) {
+      const nextJ = (j + 1) % ringCols;
+      const a0 = rowA + j;
+      const a1 = rowA + nextJ;
+      const b0 = rowB + j;
+      const b1 = rowB + nextJ;
+
+      indices.push(a0, b0, b1);
+      indices.push(a0, b1, a1);
+    }
+  }
+
+  const tipStart = spanSteps * ringCols;
+  for (let j = 1; j < chordSteps - 1; j++) {
+    const topIdx = tipStart + j;
+    const nextTopIdx = tipStart + j + 1;
+    const botIdx = tipStart + (ringCols - j);
+    indices.push(tipStart, topIdx, nextTopIdx);
+    indices.push(tipStart, nextTopIdx, botIdx);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
  * Screen 3 (MY SKILLS Section):
- * 1. Extracts ONLY the cosmic galaxy nebula from Thanos-Chair-Throne_8d611bb4.jpg for the 3D background galaxy dome.
- * 2. Sculpts Thanos sitting on his Space Chair Throne into an interactive 3D object in the center of the screen
- *    (slightly back in 3D space) that hovers and moves in mid-air with glowing blue plasma thrusters.
- * 3. Renders the 3D Reality Stone Crimson Aether Transition Wave between About and MY SKILLS.
+ * 1. 3D Panoramic Deep-Space Galaxy Dome (extracted from Thanos-Chair-Throne_8d611bb4.jpg).
+ * 2. 3D Holographic Blue-Neon Wireframe Hypersonic Space Aircraft (aircarft_6ac567d8.png)
+ *    with mouse-controlled 3D rotation.
+ * 3. 3D Volumetric Orbiting Skill Text & Icon Ring in 3D space displaying all skills
+ *    with extruded 3D text, skill logo images, and transparent themed backgrounds.
  */
 export class ThanosSkillsScene3DSystem {
   public readonly group: THREE.Group;
   public readonly galaxyDomeGroup: THREE.Group;
-  public readonly thronePivot: THREE.Group;
+  public readonly spacecraftFlightGroup: THREE.Group;
+  public readonly spacecraftRotationGroup: THREE.Group;
+  public readonly skills3DRingGroup: THREE.Group;
 
-  // 1. 3D Background Galaxy Sky Dome (using ONLY the galaxy part of Thanos-Chair-Throne.jpg)
+  // 1. 3D Background Galaxy Sky Dome
   private galaxySkyMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private galaxySkyMat: THREE.ShaderMaterial;
 
-  // 2. 3D Hovering Thanos Chair Throne (center of screen, slightly back in 3D space)
-  private throneFrontMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private throneBackShellMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private throneMat: THREE.ShaderMaterial;
-  private throneBackMat: THREE.ShaderMaterial;
+  // 2. 3D Holographic Wireframe Space Aircraft Materials (matching aircarft_6ac567d8.png)
+  private holoHullMat!: THREE.ShaderMaterial;
+  private holoWireMat!: THREE.LineBasicMaterial;
+  private holoFeatureLineMat!: THREE.LineBasicMaterial;
+  private holoNodePointsMat!: THREE.ShaderMaterial;
+  private thrusterPlumeMat!: THREE.ShaderMaterial;
+  private engineGlowLight!: THREE.PointLight;
+  private cockpitRimLight!: THREE.PointLight;
 
-  // 3D Animated Blue Plasma Hover-Thruster Plumes attached beneath the Chair Throne
-  private thrusterPlumesGroup: THREE.Group;
-  private thrusterPlumeMat: THREE.ShaderMaterial;
-  private thrusterLightBottom: THREE.PointLight;
-  private thrusterLightLeft: THREE.PointLight;
-  private thrusterLightRight: THREE.PointLight;
-  private cosmicRimLight: THREE.PointLight;
+  // 3. 3D Volumetric Extruded Skill Text & Icon Beacons in 3D Space
+  private skill3DBeacons: Skill3DBeaconNode[] = [];
+  private skillTextures: THREE.Texture[] = [];
 
-  // 3. 3D Orbiting Cosmic Asteroid Belt in the Galaxy Background
+  // 4. 3D Orbiting Cosmic Asteroid Belt in the Galaxy Background
   private asteroidInstancedMesh: THREE.InstancedMesh;
   private asteroidMat: THREE.MeshStandardMaterial;
   private asteroidData: AsteroidOrbiterData[] = [];
   private readonly asteroidCount: number;
 
-  // Textures
+  // Texture & Damped Rotation State
   private galaxyOnlyTex: THREE.Texture;
-  private throneColorTex: THREE.Texture;
-  private throneDepthTex: THREE.Texture;
-
-  private dampedRotY = 0.0;
-  private dampedRotX = 0.04;
+  private dampedRotY = -0.62;
+  private dampedRotX = 0.24;
+  private dampedRollZ = -0.08;
   private disposed = false;
 
   constructor(isSoftwareGl: boolean) {
@@ -208,15 +244,21 @@ export class ThanosSkillsScene3DSystem {
     this.galaxyDomeGroup = new THREE.Group();
     this.group.add(this.galaxyDomeGroup);
 
-    this.thronePivot = new THREE.Group();
-    // Centered horizontally and placed slightly back in 3D space as requested
-    this.thronePivot.position.set(0.0, 0.04, 1.85);
-    this.group.add(this.thronePivot);
+    // Outer group handles autonomous 3D space flight trajectory (positioned comfortably in upper-center)
+    this.spacecraftFlightGroup = new THREE.Group();
+    this.spacecraftFlightGroup.position.set(0, 0.35, 2.35);
+    this.group.add(this.spacecraftFlightGroup);
 
-    const placeholders = this.createPlaceholderTextures();
-    this.galaxyOnlyTex = placeholders.galaxyTex;
-    this.throneColorTex = placeholders.throneTex;
-    this.throneDepthTex = placeholders.depthTex;
+    // Inner pivot group handles mouse-controlled 3D rotation (Yaw, Pitch, Bank Roll)
+    this.spacecraftRotationGroup = new THREE.Group();
+    this.spacecraftFlightGroup.add(this.spacecraftRotationGroup);
+
+    // 3D Orbiting Ring of Extruded Skill Text & Logo Holograms
+    this.skills3DRingGroup = new THREE.Group();
+    this.skills3DRingGroup.position.set(0, 0.35, 1.45);
+    this.group.add(this.skills3DRingGroup);
+
+    this.galaxyOnlyTex = this.createPlaceholderGalaxyTexture();
 
     // =========================================================================
     // 1. 3D PANORAMIC GALAXY BACKGROUND DOME (ONLY THE GALAXY PART)
@@ -240,7 +282,6 @@ export class ThanosSkillsScene3DSystem {
         void main() {
           vUv = uv;
           vec3 pos = position;
-          // Wrap the 3D galaxy background into a deep concave cosmic amphitheater dome
           float nx = (uv.x - 0.5) * 2.0;
           float ny = (uv.y - 0.5) * 2.0;
           pos.z -= (1.0 - (nx * nx * 0.65 + ny * ny * 0.35)) * 3.6;
@@ -263,22 +304,18 @@ export class ThanosSkillsScene3DSystem {
         void main() {
           if (uOpacity < 0.01) discard;
 
-          // Subtle cosmic nebula drift & starfield shimmer
           vec2 driftedUv = vUv + vec2(
             sin(vUv.y * 8.0 + uTime * 0.22) * 0.004,
             cos(vUv.x * 8.0 + uTime * 0.18) * 0.004
           );
           vec4 galCol = texture2D(uGalaxyMap, clamp(driftedUv, 0.01, 0.99));
 
-          // Star twinkle enhancement on bright star pixels
           float starLuma = max(galCol.r, max(galCol.g, galCol.b));
           float twinkle = 0.85 + 0.35 * sin(uTime * 3.8 + vUv.x * 140.0 + vUv.y * 95.0);
           vec3 nebCol = galCol.rgb * (1.0 + smoothstep(0.65, 0.95, starLuma) * twinkle * 0.5);
 
-          // Optional Infinity Stone resonance tint across the galaxy nebula
-          nebCol = mix(nebCol, nebCol * (0.65 + uStoneAccent * 0.85), uStoneBlend * 0.38);
+          nebCol = mix(nebCol, nebCol * (0.65 + uStoneAccent * 0.85), uStoneBlend * 0.42);
 
-          // Soft vignette at dome edges
           vec2 d = (vUv - 0.5) * 2.0;
           float vig = 1.0 - smoothstep(0.65, 1.15, length(d * vec2(0.85, 0.95)));
 
@@ -293,216 +330,14 @@ export class ThanosSkillsScene3DSystem {
     this.galaxyDomeGroup.add(this.galaxySkyMesh);
 
     // =========================================================================
-    // 2. 3D HOVERING THANOS & SPACE CHAIR THRONE RIG (CENTER OF SCREEN)
+    // 2. BUILD 3D HYPERSONIC HOLOGRAPHIC WIREFRAME SPACE AIRCRAFT
     // =========================================================================
-    const throneSharedVertex = `
-      uniform sampler2D uDepthMap;
-      uniform float uDepthStrength;
-      uniform float uCurveStrength;
-      uniform float uLayerOffsetZ;
-      uniform float uTime;
-
-      varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewPos;
-      varying vec4 vMask;
-
-      void main() {
-        vUv = uv;
-        vec4 mask = texture2D(uDepthMap, uv);
-        vMask = mask;
-
-        float relief = mask.r;
-        float silhouette = mask.g;
-        float thruster = mask.b;
-
-        // Cylindrical 3D wrap for the stone throne & Thanos's seated armor
-        float centeredX = (uv.x - 0.5) * 1.65;
-        float throneArc = cos(centeredX) * uCurveStrength * silhouette;
-
-        vec3 pos = position;
-        pos.z += relief * uDepthStrength + throneArc + uLayerOffsetZ;
-
-        // Subtle breathing & thruster vibration in mid-air
-        float thrusterPulse = sin(uTime * 16.0 + uv.x * 24.0) * 0.018 * thruster;
-        pos.y += thrusterPulse;
-
-        // Perturb 3D surface normals from the depth relief map for realistic 3D lighting on rotation
-        float texel = 1.0 / 512.0;
-        float dRight = texture2D(uDepthMap, uv + vec2(texel, 0.0)).r;
-        float dUp = texture2D(uDepthMap, uv + vec2(0.0, texel)).r;
-        vec3 localNormal = normalize(vec3(
-          (relief - dRight) * uDepthStrength * 4.5 + sin(centeredX) * 0.35 * silhouette,
-          (relief - dUp) * uDepthStrength * 4.5,
-          1.0
-        ));
-
-        vNormal = normalize(normalMatrix * localNormal);
-        vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-        vViewPos = -mvPos.xyz;
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `;
-
-    this.throneMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: true,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uColorMap: { value: this.throneColorTex },
-        uDepthMap: { value: this.throneDepthTex },
-        uDepthStrength: { value: 1.18 },
-        uCurveStrength: { value: 0.42 },
-        uLayerOffsetZ: { value: 0.0 },
-        uTime: { value: 0 },
-        uOpacity: { value: 1.0 },
-        uHoverBoost: { value: 0.0 },
-        uRimColor: { value: new THREE.Color('#38bdf8') },
-        uStoneRimColor: { value: new THREE.Color('#c084fc') },
-      },
-      vertexShader: throneSharedVertex,
-      fragmentShader: `
-        uniform sampler2D uColorMap;
-        uniform float uTime;
-        uniform float uOpacity;
-        uniform float uHoverBoost;
-        uniform vec3 uRimColor;
-        uniform vec3 uStoneRimColor;
-
-        varying vec2 vUv;
-        varying vec3 vNormal;
-        varying vec3 vViewPos;
-        varying vec4 vMask;
-
-        void main() {
-          float relief = vMask.r;
-          float silhouette = vMask.g;
-          float thruster = vMask.b;
-
-          if (silhouette < 0.04 || uOpacity < 0.01) discard;
-
-          vec4 tex = texture2D(uColorMap, vUv);
-          vec3 col = tex.rgb;
-
-          // 3D Fresnel specular rim lighting on Thanos's golden armor & dark stone throne
-          vec3 viewDir = normalize(vViewPos);
-          float fresnel = pow(1.0 - abs(dot(viewDir, normalize(vNormal))), 2.2);
-
-          vec3 rimTint = mix(uStoneRimColor, uRimColor, smoothstep(0.25, 0.75, 1.0 - vUv.y));
-          col += rimTint * fresnel * (0.45 + uHoverBoost * 0.45);
-
-          // Living blue plasma glow on the chair's underside hover-thrusters
-          float jetFlicker = 0.85 + 0.35 * sin(uTime * 18.0 + vUv.x * 30.0);
-          col += vec3(0.15, 0.78, 1.0) * thruster * jetFlicker * (0.95 + uHoverBoost * 0.6);
-
-          float alpha = smoothstep(0.04, 0.24, silhouette) * uOpacity;
-          gl_FragColor = vec4(col, alpha);
-        }
-      `,
-    });
-
-    // Rear 3D Stone Throne Volume Shell (gives the floating chair solid 3D thickness when rotated)
-    this.throneBackMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: true,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uColorMap: { value: this.throneColorTex },
-        uDepthMap: { value: this.throneDepthTex },
-        uDepthStrength: { value: 0.55 },
-        uCurveStrength: { value: 0.22 },
-        uLayerOffsetZ: { value: -0.28 },
-        uTime: { value: 0 },
-        uOpacity: { value: 1.0 },
-      },
-      vertexShader: throneSharedVertex,
-      fragmentShader: `
-        uniform sampler2D uColorMap;
-        uniform float uOpacity;
-        varying vec2 vUv;
-        varying vec4 vMask;
-
-        void main() {
-          float silhouette = vMask.g;
-          if (silhouette < 0.08 || uOpacity < 0.01) discard;
-          vec4 tex = texture2D(uColorMap, vUv);
-          float alpha = smoothstep(0.08, 0.32, silhouette) * uOpacity * 0.92;
-          gl_FragColor = vec4(tex.rgb * 0.38, alpha);
-        }
-      `,
-    });
-
-    const throneSegs = isSoftwareGl ? 110 : 176;
-    const throneGeo = new THREE.PlaneGeometry(5.15, 5.35, throneSegs, throneSegs);
-    this.throneFrontMesh = new THREE.Mesh(throneGeo, this.throneMat);
-    this.thronePivot.add(this.throneFrontMesh);
-
-    const backSegs = isSoftwareGl ? 64 : 96;
-    const backGeo = new THREE.PlaneGeometry(5.15, 5.35, backSegs, backSegs);
-    this.throneBackShellMesh = new THREE.Mesh(backGeo, this.throneBackMat);
-    this.thronePivot.add(this.throneBackShellMesh);
+    this.buildHypersonicWireframeAircraft();
 
     // =========================================================================
-    // 3. 3D ANIMATED BLUE PLASMA HOVER-THRUSTER PLUMES UNDER THE CHAIR
+    // 3. BUILD 3D VOLUMETRIC EXTRUDED SKILL TEXT & ICON RING IN 3D SPACE
     // =========================================================================
-    this.thrusterPlumesGroup = new THREE.Group();
-    this.thronePivot.add(this.thrusterPlumesGroup);
-
-    this.thrusterPlumeMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uOpacity: { value: 1.0 },
-        uThrustIntensity: { value: 1.0 },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform float uOpacity;
-        uniform float uThrustIntensity;
-        varying vec2 vUv;
-
-        void main() {
-          // Cone flame tapering downward from vUv.y = 1 (nozzle) to vUv.y = 0 (tip)
-          float radial = 1.0 - abs(vUv.x - 0.5) * 2.0;
-          float flameCore = pow(max(0.0, radial), 1.8) * pow(vUv.y, 0.85);
-          float flicker = 0.82 + 0.28 * sin(uTime * 24.0 - vUv.y * 14.0);
-
-          vec3 col = mix(vec3(0.02, 0.55, 1.0), vec3(0.88, 0.98, 1.0), pow(flameCore, 1.6));
-          float alpha = flameCore * flicker * uThrustIntensity * uOpacity * 0.85;
-          if (alpha < 0.01) discard;
-          gl_FragColor = vec4(col, alpha);
-        }
-      `,
-    });
-
-    this.buildChairThrusterNozzles();
-
-    // Dynamic Thruster & Cosmic Rim Point Lights
-    this.thrusterLightBottom = new THREE.PointLight('#00f2fe', 5.2, 8.5);
-    this.thrusterLightBottom.position.set(0, -2.05, 1.25);
-    this.thronePivot.add(this.thrusterLightBottom);
-
-    this.thrusterLightLeft = new THREE.PointLight('#38bdf8', 3.6, 6.5);
-    this.thrusterLightLeft.position.set(-1.35, -0.05, 1.15);
-    this.thronePivot.add(this.thrusterLightLeft);
-
-    this.thrusterLightRight = new THREE.PointLight('#38bdf8', 3.6, 6.5);
-    this.thrusterLightRight.position.set(1.35, -0.05, 1.15);
-    this.thronePivot.add(this.thrusterLightRight);
-
-    this.cosmicRimLight = new THREE.PointLight('#ef4444', 4.5, 11.0);
-    this.cosmicRimLight.position.set(0, 1.8, -0.5);
-    this.thronePivot.add(this.cosmicRimLight);
+    this.build3DSkillTextRing();
 
     // =========================================================================
     // 4. 3D FLOATING ASTEROID BELT IN THE GALAXY BACKGROUND
@@ -547,40 +382,676 @@ export class ThanosSkillsScene3DSystem {
     }
     this.group.add(this.asteroidInstancedMesh);
 
-    // 5. Load Thanos-Chair-Throne_8d611bb4.jpg and split into:
-    //    (a) 3D Background Galaxy Texture (throne removed)
-    //    (b) 3D Hovering Thanos Chair Throne Texture + 3D Depth Map
-    this.loadAndSplitThanosGalaxyAndThrone();
+    this.loadGalaxyBackgroundOnly();
   }
 
-  private buildChairThrusterNozzles() {
-    // Positions calibrated to the glowing blue hover-jets in Thanos-Chair-Throne_8d611bb4.jpg
-    const nozzles = [
-      // Left & right armrest hover-thrusters
-      { x: -1.32, y: -0.02, z: 0.72, scaleX: 0.24, scaleY: 0.48, rotZ: -0.15 },
-      { x: -1.16, y: -0.14, z: 0.68, scaleX: 0.18, scaleY: 0.42, rotZ: -0.12 },
-      { x: 1.32, y: -0.06, z: 0.72, scaleX: 0.24, scaleY: 0.48, rotZ: 0.15 },
-      { x: 1.18, y: -0.18, z: 0.68, scaleX: 0.18, scaleY: 0.42, rotZ: 0.12 },
-      // Mid-side stabilizer jet
-      { x: -0.92, y: -0.96, z: 0.62, scaleX: 0.22, scaleY: 0.44, rotZ: -0.08 },
-      // 4 Bottom Throne Base Main Hover-Thrusters
-      { x: -0.68, y: -1.96, z: 0.66, scaleX: 0.26, scaleY: 0.56, rotZ: -0.12 },
-      { x: -0.24, y: -2.06, z: 0.72, scaleX: 0.28, scaleY: 0.62, rotZ: -0.04 },
-      { x: 0.26, y: -2.06, z: 0.72, scaleX: 0.28, scaleY: 0.62, rotZ: 0.04 },
-      { x: 0.68, y: -1.94, z: 0.66, scaleX: 0.26, scaleY: 0.56, rotZ: 0.12 },
-    ];
+  /**
+   * Builds a 3D Orbital Ring of volumetric 3D extruded skill text monuments around the
+   * 3D Space Aircraft. Each 3D node features:
+   * - Themed transparent glass background (yellow for JavaScript, orange/red for Laravel, etc.)
+   * - Official skill logo image rendered onto the 3D hologram
+   * - Multi-layered 3D extruded text slices of the skill name floating in 3D space
+   */
+  private build3DSkillTextRing() {
+    const planeW = 1.48;
+    const planeH = 0.54;
+    const sliceGeo = new THREE.PlaneGeometry(planeW, planeH);
+    const frameBoxGeo = new THREE.BoxGeometry(planeW + 0.05, planeH + 0.05, 0.09);
+    const frameEdgesGeo = new THREE.EdgesGeometry(frameBoxGeo);
 
-    const plumeGeo = new THREE.PlaneGeometry(1, 1, 1, 1);
-    nozzles.forEach((n) => {
-      const m = new THREE.Mesh(plumeGeo, this.thrusterPlumeMat);
-      m.position.set(n.x, n.y, n.z);
-      m.scale.set(n.scaleX, n.scaleY, 1);
-      m.rotation.z = n.rotZ;
-      this.thrusterPlumesGroup.add(m);
+    SKILLS_CATALOG.forEach((skill, idx) => {
+      const { frontTex, extrudeTex } = this.create3DSkillBannerTextures(skill);
+      this.skillTextures.push(frontTex, extrudeTex);
+
+      const rootGroup = new THREE.Group();
+
+      const frontMat = new THREE.MeshBasicMaterial({
+        map: frontTex,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const extrudeBackMat = new THREE.MeshBasicMaterial({
+        map: extrudeTex,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      // Stack 5 volumetric 3D depth slices along Z so the skill text has true 3D extrusion thickness in WebGL
+      const depthOffsets = [-0.048, -0.036, -0.024, -0.012];
+      depthOffsets.forEach((zOff) => {
+        const depthSlice = new THREE.Mesh(sliceGeo, extrudeBackMat);
+        depthSlice.position.z = zOff;
+        rootGroup.add(depthSlice);
+      });
+
+      // Front primary face with crisp 3D beveled text, themed transparent background & logo
+      const frontMesh = new THREE.Mesh(sliceGeo, frontMat);
+      frontMesh.position.z = 0.005;
+      rootGroup.add(frontMesh);
+
+      // 3D wireframe box frame around the extruded skill text monument
+      const frameEdgeMat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(skill.themeColor),
+        transparent: true,
+        opacity: 0.65,
+        blending: THREE.AdditiveBlending,
+      });
+      const frameLines = new THREE.LineSegments(frameEdgesGeo, frameEdgeMat);
+      frameLines.position.z = -0.02;
+      rootGroup.add(frameLines);
+
+      const orbitAngle = (idx / SKILLS_CATALOG.length) * Math.PI * 2;
+      this.skills3DRingGroup.add(rootGroup);
+
+      this.skill3DBeacons.push({
+        skill,
+        rootGroup,
+        frameEdgeMat,
+        frontMat,
+        extrudeBackMat,
+        orbitAngle,
+        verticalPhase: idx * 0.9,
+      });
     });
   }
 
-  private createPlaceholderTextures() {
+  /**
+   * Renders a high-DPI 3D extruded text + logo + themed transparent glass texture
+   * for a skill, and asynchronously draws the SVG skill icon when loaded.
+   */
+  private create3DSkillBannerTextures(skill: SkillCatalogItem): {
+    frontTex: THREE.CanvasTexture;
+    extrudeTex: THREE.CanvasTexture;
+  } {
+    const w = 512;
+    const h = 192;
+
+    const frontCanvas = document.createElement('canvas');
+    frontCanvas.width = w;
+    frontCanvas.height = h;
+    const fCtx = frontCanvas.getContext('2d')!;
+
+    const extrudeCanvas = document.createElement('canvas');
+    extrudeCanvas.width = w;
+    extrudeCanvas.height = h;
+    const eCtx = extrudeCanvas.getContext('2d')!;
+
+    const frontTex = new THREE.CanvasTexture(frontCanvas);
+    frontTex.colorSpace = THREE.SRGBColorSpace;
+    frontTex.minFilter = THREE.LinearFilter;
+    frontTex.magFilter = THREE.LinearFilter;
+
+    const extrudeTex = new THREE.CanvasTexture(extrudeCanvas);
+    extrudeTex.colorSpace = THREE.SRGBColorSpace;
+    extrudeTex.minFilter = THREE.LinearFilter;
+    extrudeTex.magFilter = THREE.LinearFilter;
+
+    const drawBanner = (iconImg?: HTMLImageElement) => {
+      // 1. Draw Front Canvas (Transparent Themed Glass Background + Logo + 3D Extruded Text)
+      fCtx.clearRect(0, 0, w, h);
+
+      // Rounded transparent themed background (e.g., yellow for JS, orange/red for Laravel)
+      fCtx.save();
+      fCtx.beginPath();
+      fCtx.roundRect(8, 8, w - 16, h - 16, 26);
+      fCtx.fillStyle = skill.transparentBgHover;
+      fCtx.fill();
+
+      // Subtle radial theme glow inside the transparent plate
+      const grad = fCtx.createRadialGradient(95, h / 2, 10, 180, h / 2, 280);
+      grad.addColorStop(0, skill.glowColor);
+      grad.addColorStop(1, 'rgba(5, 10, 24, 0.15)');
+      fCtx.fillStyle = grad;
+      fCtx.fill();
+
+      fCtx.lineWidth = 4;
+      fCtx.strokeStyle = skill.themeColor;
+      fCtx.stroke();
+      fCtx.restore();
+
+      // Draw Skill Logo Image on Left
+      if (iconImg) {
+        fCtx.save();
+        fCtx.shadowColor = skill.themeColor;
+        fCtx.shadowBlur = 18;
+        fCtx.drawImage(iconImg, 28, 34, 124, 124);
+        fCtx.restore();
+      } else {
+        // Fallback badge while SVG decodes
+        fCtx.save();
+        fCtx.beginPath();
+        fCtx.roundRect(30, 36, 120, 120, 22);
+        fCtx.fillStyle = skill.themeColor;
+        fCtx.fill();
+        fCtx.fillStyle = '#090D16';
+        fCtx.font = '900 44px "Space Grotesk", Arial Black, sans-serif';
+        fCtx.textAlign = 'center';
+        fCtx.textBaseline = 'middle';
+        fCtx.fillText(skill.shortCode, 90, 98);
+        fCtx.restore();
+      }
+
+      // Draw Multi-Layer 3D Extruded Skill Name Text on Right
+      const textX = 174;
+      const textY = 98;
+      const upperName = skill.name.toUpperCase();
+      const fontSize = upperName.length > 10 ? 44 : 52;
+      fCtx.font = `900 ${fontSize}px "Space Grotesk", "Arial Black", sans-serif`;
+      fCtx.textAlign = 'left';
+      fCtx.textBaseline = 'middle';
+
+      // 3D depth extrusion layers (8 steps from back-right to front-left)
+      for (let d = 8; d >= 1; d--) {
+        fCtx.fillStyle = d > 4 ? '#090e1a' : skill.extrudeSideColor;
+        fCtx.fillText(upperName, textX + d * 1.4, textY + d * 1.6);
+      }
+
+      // Glowing 3D Front Bevel Face
+      fCtx.save();
+      fCtx.shadowColor = skill.themeColor;
+      fCtx.shadowBlur = 16;
+      const textGrad = fCtx.createLinearGradient(textX, textY - 28, textX, textY + 28);
+      textGrad.addColorStop(0, '#FFFFFF');
+      textGrad.addColorStop(0.55, '#F8FAFC');
+      textGrad.addColorStop(1, skill.themeColor);
+      fCtx.fillStyle = textGrad;
+      fCtx.fillText(upperName, textX, textY);
+      fCtx.lineWidth = 1.5;
+      fCtx.strokeStyle = skill.themeColor;
+      fCtx.strokeText(upperName, textX, textY);
+      fCtx.restore();
+
+      // Category & Proficiency Sub-Label
+      fCtx.font = '700 20px "JetBrains Mono", monospace';
+      fCtx.fillStyle = skill.themeColor;
+      fCtx.fillText(`${skill.category} · ${skill.level}`, textX + 2, 146);
+
+      // 2. Draw Extrude Slice Canvas (Pure 3D Side-Wall Silhouette for WebGL Z-Stack)
+      eCtx.clearRect(0, 0, w, h);
+      eCtx.font = `900 ${fontSize}px "Space Grotesk", "Arial Black", sans-serif`;
+      eCtx.textAlign = 'left';
+      eCtx.textBaseline = 'middle';
+      eCtx.fillStyle = skill.extrudeSideColor;
+      eCtx.fillText(upperName, textX + 4, textY + 4);
+      eCtx.lineWidth = 3;
+      eCtx.strokeStyle = skill.themeColor;
+      eCtx.strokeText(upperName, textX + 4, textY + 4);
+
+      if (iconImg) {
+        eCtx.globalAlpha = 0.55;
+        eCtx.drawImage(iconImg, 28, 34, 124, 124);
+        eCtx.globalAlpha = 1.0;
+      }
+
+      frontTex.needsUpdate = true;
+      extrudeTex.needsUpdate = true;
+    };
+
+    // Initial synchronous draw
+    drawBanner();
+
+    // Load crisp SVG Data URI image and re-render canvas texture
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!this.disposed) {
+        drawBanner(img);
+      }
+    };
+    img.src = skill.iconDataUri;
+
+    return { frontTex, extrudeTex };
+  }
+
+  /**
+   * Builds the exact futuristic hypersonic stealth aircraft from aircarft_6ac567d8.png
+   */
+  private buildHypersonicWireframeAircraft() {
+    this.holoHullMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uCoreColor: { value: new THREE.Color('#031528') },
+        uMidColor: { value: new THREE.Color('#06365e') },
+        uRimColor: { value: new THREE.Color('#00e5ff') },
+      },
+      vertexShader: `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        varying vec3 vLocalPos;
+
+        void main() {
+          vLocalPos = position;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormal = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uCoreColor;
+        uniform vec3 uMidColor;
+        uniform vec3 uRimColor;
+
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        varying vec3 vLocalPos;
+
+        void main() {
+          vec3 n = normalize(vNormal);
+          vec3 v = normalize(vViewDir);
+          float ndotv = abs(dot(n, v));
+          float fresnel = pow(1.0 - ndotv, 1.85);
+
+          float scanWave = 0.5 + 0.5 * sin(vLocalPos.z * 2.2 - uTime * 3.2);
+          float highlight = smoothstep(0.65, 1.0, scanWave) * 0.25;
+
+          vec3 col = mix(uCoreColor, uMidColor, 0.45 + highlight);
+          col = mix(col, uRimColor, fresnel * 0.72 + highlight * 0.35);
+
+          float alpha = 0.88 + fresnel * 0.10;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+
+    this.holoWireMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color('#14d8ff'),
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.holoFeatureLineMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color('#80f5ff'),
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.holoNodePointsMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color('#7cf7ff') },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying float vPulse;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vPulse = 0.65 + 0.35 * sin(uTime * 4.5 + position.z * 3.7 + position.x * 5.1);
+          gl_PointSize = clamp(18.0 / -mvPos.z, 1.8, 4.2);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        varying float vPulse;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float glow = pow(1.0 - d * 2.0, 1.8);
+          gl_FragColor = vec4(uColor, glow * vPulse * 0.85);
+        }
+      `,
+    });
+
+    this.thrusterPlumeMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uThrust: { value: 1.0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uThrust;
+        varying vec2 vUv;
+
+        void main() {
+          float radial = 1.0 - abs(vUv.x - 0.5) * 2.0;
+          float core = pow(max(0.0, radial), 1.8) * pow(vUv.y, 0.8);
+          float pulse = 0.85 + 0.25 * sin(uTime * 26.0 - vUv.y * 16.0);
+          vec3 col = mix(vec3(0.0, 0.58, 1.0), vec3(0.85, 0.98, 1.0), pow(core, 1.4));
+          float alpha = core * pulse * uThrust * 0.88;
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+
+    const craft = new THREE.Group();
+    this.spacecraftRotationGroup.add(craft);
+
+    const nodePositions: number[] = [];
+    const registerHolographicMesh = (
+      geo: THREE.BufferGeometry,
+      collectNodes = true
+    ) => {
+      const mesh = new THREE.Mesh(geo, this.holoHullMat);
+      craft.add(mesh);
+
+      const wireGeo = new THREE.WireframeGeometry(geo);
+      const wireLines = new THREE.LineSegments(wireGeo, this.holoWireMat);
+      craft.add(wireLines);
+
+      const edgeGeo = new THREE.EdgesGeometry(geo, 22);
+      const edgeLines = new THREE.LineSegments(edgeGeo, this.holoFeatureLineMat);
+      craft.add(edgeLines);
+
+      if (collectNodes) {
+        const posAttr = geo.getAttribute('position');
+        for (let i = 0; i < posAttr.count; i++) {
+          nodePositions.push(
+            posAttr.getX(i),
+            posAttr.getY(i),
+            posAttr.getZ(i)
+          );
+        }
+      }
+    };
+
+    const fuselageStations: FuselageStation[] = [
+      { z: 3.35, halfWidth: 0.004, topY: -0.14, chineY: -0.14, bottomY: -0.14 },
+      { z: 3.05, halfWidth: 0.11, topY: -0.07, chineY: -0.12, bottomY: -0.15 },
+      { z: 2.68, halfWidth: 0.22, topY: 0.03, chineY: -0.09, bottomY: -0.15 },
+      { z: 2.25, halfWidth: 0.30, topY: 0.13, chineY: -0.06, bottomY: -0.15 },
+      { z: 1.75, halfWidth: 0.34, topY: 0.16, chineY: -0.04, bottomY: -0.14 },
+      { z: 1.25, halfWidth: 0.35, topY: 0.17, chineY: -0.03, bottomY: -0.14 },
+      { z: 0.72, halfWidth: 0.35, topY: 0.18, chineY: -0.02, bottomY: -0.13 },
+      { z: 0.20, halfWidth: 0.37, topY: 0.19, chineY: -0.01, bottomY: -0.12 },
+      { z: -0.30, halfWidth: 0.56, topY: 0.23, chineY: 0.01, bottomY: -0.11, ridgeWidthFactor: 0.45 },
+      { z: -0.78, halfWidth: 0.92, topY: 0.28, chineY: 0.03, bottomY: -0.11, ridgeWidthFactor: 0.38 },
+      { z: -1.28, halfWidth: 1.08, topY: 0.30, chineY: 0.04, bottomY: -0.11, ridgeWidthFactor: 0.36 },
+      { z: -1.78, halfWidth: 0.95, topY: 0.25, chineY: 0.03, bottomY: -0.10, ridgeWidthFactor: 0.42 },
+      { z: -2.20, halfWidth: 0.62, topY: 0.16, chineY: 0.02, bottomY: -0.08, ridgeWidthFactor: 0.50 },
+      { z: -2.48, halfWidth: 0.24, topY: 0.06, chineY: 0.01, bottomY: -0.03, ridgeWidthFactor: 0.55 },
+    ];
+    const fuselageGeo = buildLoftedTriangulatedGeometry(fuselageStations, 16);
+    registerHolographicMesh(fuselageGeo, true);
+
+    const rightCanardGeo = buildTriangulatedAirfoilWing(
+      1.06, 0.52, 0.32, -0.05, 0.045,
+      0.84, 0.48, 0.72, -0.07, 0.018,
+      3, 3
+    );
+    registerHolographicMesh(rightCanardGeo, true);
+
+    const leftCanardGeo = buildTriangulatedAirfoilWing(
+      1.06, 0.52, -0.32, -0.05, 0.045,
+      0.84, 0.48, -0.72, -0.07, 0.018,
+      3, 3
+    );
+    registerHolographicMesh(leftCanardGeo, true);
+
+    const buildEngineNacelleGeo = (sideSign: number): THREE.BufferGeometry => {
+      const nacelleStations: FuselageStation[] = [
+        { z: -0.52, halfWidth: 0.14, topY: 0.12, chineY: 0.03, bottomY: -0.06 },
+        { z: -0.82, halfWidth: 0.27, topY: 0.22, chineY: 0.04, bottomY: -0.14 },
+        { z: -1.25, halfWidth: 0.31, topY: 0.25, chineY: 0.04, bottomY: -0.16 },
+        { z: -1.72, halfWidth: 0.30, topY: 0.23, chineY: 0.03, bottomY: -0.15 },
+        { z: -2.15, halfWidth: 0.24, topY: 0.17, chineY: 0.02, bottomY: -0.11 },
+        { z: -2.38, halfWidth: 0.18, topY: 0.12, chineY: 0.01, bottomY: -0.08 },
+      ];
+      const geo = buildLoftedTriangulatedGeometry(nacelleStations, 12);
+      geo.translate(sideSign * 1.16, 0.02, 0);
+      return geo;
+    };
+
+    registerHolographicMesh(buildEngineNacelleGeo(1), true);
+    registerHolographicMesh(buildEngineNacelleGeo(-1), true);
+
+    const buildDorsalIntakeHump = (sideSign: number): THREE.BufferGeometry => {
+      const humpStations: FuselageStation[] = [
+        { z: -0.35, halfWidth: 0.10, topY: 0.24, chineY: 0.18, bottomY: 0.15 },
+        { z: -0.75, halfWidth: 0.20, topY: 0.36, chineY: 0.22, bottomY: 0.16 },
+        { z: -1.22, halfWidth: 0.22, topY: 0.37, chineY: 0.22, bottomY: 0.16 },
+        { z: -1.65, halfWidth: 0.12, topY: 0.25, chineY: 0.17, bottomY: 0.14 },
+      ];
+      const geo = buildLoftedTriangulatedGeometry(humpStations, 10);
+      geo.translate(sideSign * 0.46, 0, 0);
+      return geo;
+    };
+
+    registerHolographicMesh(buildDorsalIntakeHump(1), false);
+    registerHolographicMesh(buildDorsalIntakeHump(-1), false);
+
+    const rightOuterWingGeo = buildTriangulatedAirfoilWing(
+      -0.95, -2.08, 1.35, 0.04, 0.12,
+      -2.18, -2.62, 2.88, -0.06, 0.032,
+      6, 4
+    );
+    registerHolographicMesh(rightOuterWingGeo, true);
+
+    const leftOuterWingGeo = buildTriangulatedAirfoilWing(
+      -0.95, -2.08, -1.35, 0.04, 0.12,
+      -2.18, -2.62, -2.88, -0.06, 0.032,
+      6, 4
+    );
+    registerHolographicMesh(leftOuterWingGeo, true);
+
+    const buildVerticalTailFin = (sideSign: number): THREE.BufferGeometry => {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const spanSteps = 5;
+      const ringCols = 8;
+
+      for (let i = 0; i <= spanSteps; i++) {
+        const s = i / spanSteps;
+        const leadZ = THREE.MathUtils.lerp(-1.12, -1.88, s);
+        const trailZ = THREE.MathUtils.lerp(-2.12, -2.34, s);
+        const y = THREE.MathUtils.lerp(0.20, 1.24, s);
+        const xCenter = sideSign * THREE.MathUtils.lerp(1.14, 1.54, s);
+        const halfThick = THREE.MathUtils.lerp(0.048, 0.014, s);
+
+        for (let j = 0; j < ringCols; j++) {
+          const angle = (j / ringCols) * Math.PI * 2;
+          const c = 0.5 - 0.5 * Math.cos(angle);
+          const z = THREE.MathUtils.lerp(leadZ, trailZ, c);
+          const camber = Math.sin(Math.PI * Math.pow(c, 0.75));
+          const xOffset = Math.sin(angle) * halfThick * camber;
+          positions.push(xCenter + xOffset, y, z);
+        }
+      }
+
+      for (let i = 0; i < spanSteps; i++) {
+        const rowA = i * ringCols;
+        const rowB = (i + 1) * ringCols;
+        for (let j = 0; j < ringCols; j++) {
+          const nextJ = (j + 1) % ringCols;
+          indices.push(rowA + j, rowB + j, rowB + nextJ);
+          indices.push(rowA + j, rowB + nextJ, rowA + nextJ);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    registerHolographicMesh(buildVerticalTailFin(1), true);
+    registerHolographicMesh(buildVerticalTailFin(-1), true);
+
+    const buildVentralStrakeFin = (sideSign: number): THREE.BufferGeometry => {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      const spanSteps = 4;
+      const ringCols = 6;
+
+      for (let i = 0; i <= spanSteps; i++) {
+        const s = i / spanSteps;
+        const leadZ = THREE.MathUtils.lerp(-0.98, -1.52, s);
+        const trailZ = THREE.MathUtils.lerp(-1.92, -2.06, s);
+        const y = THREE.MathUtils.lerp(-0.10, -0.74, s);
+        const xCenter = sideSign * THREE.MathUtils.lerp(0.76, 1.06, s);
+        const halfThick = THREE.MathUtils.lerp(0.036, 0.012, s);
+
+        for (let j = 0; j < ringCols; j++) {
+          const angle = (j / ringCols) * Math.PI * 2;
+          const c = 0.5 - 0.5 * Math.cos(angle);
+          const z = THREE.MathUtils.lerp(leadZ, trailZ, c);
+          const camber = Math.sin(Math.PI * Math.pow(c, 0.75));
+          const xOffset = Math.sin(angle) * halfThick * camber;
+          positions.push(xCenter + xOffset, y, z);
+        }
+      }
+
+      for (let i = 0; i < spanSteps; i++) {
+        const rowA = i * ringCols;
+        const rowB = (i + 1) * ringCols;
+        for (let j = 0; j < ringCols; j++) {
+          const nextJ = (j + 1) % ringCols;
+          indices.push(rowA + j, rowB + j, rowB + nextJ);
+          indices.push(rowA + j, rowB + nextJ, rowA + nextJ);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    registerHolographicMesh(buildVentralStrakeFin(1), true);
+    registerHolographicMesh(buildVentralStrakeFin(-1), true);
+
+    const detailVerts: number[] = [];
+    const addQuadFrame = (
+      p0: [number, number, number],
+      p1: [number, number, number],
+      p2: [number, number, number],
+      p3: [number, number, number]
+    ) => {
+      detailVerts.push(...p0, ...p1, ...p1, ...p2, ...p2, ...p3, ...p3, ...p0);
+    };
+
+    addQuadFrame(
+      [-0.045, 0.015, 2.66],
+      [0.045, 0.015, 2.66],
+      [0.075, 0.115, 2.32],
+      [-0.075, 0.115, 2.32]
+    );
+    for (const s of [1, -1]) {
+      addQuadFrame(
+        [s * 0.055, 0.01, 2.64],
+        [s * 0.155, -0.035, 2.52],
+        [s * 0.21, 0.055, 2.24],
+        [s * 0.085, 0.11, 2.31]
+      );
+      addQuadFrame(
+        [s * 0.10, 0.105, 2.26],
+        [s * 0.23, 0.045, 2.20],
+        [s * 0.255, 0.055, 1.98],
+        [s * 0.115, 0.125, 2.02]
+      );
+
+      for (let w = 0; w < 3; w++) {
+        const zFront = 1.82 - w * 0.18;
+        const zBack = zFront - 0.11;
+        addQuadFrame(
+          [s * 0.26, 0.055, zFront],
+          [s * 0.31, 0.005, zFront],
+          [s * 0.315, 0.01, zBack],
+          [s * 0.265, 0.06, zBack]
+        );
+      }
+
+      addQuadFrame(
+        [s * 1.04, 0.245, -0.86],
+        [s * 1.28, 0.245, -0.86],
+        [s * 1.28, 0.26, -1.18],
+        [s * 1.04, 0.26, -1.18]
+      );
+      for (let slat = 1; slat <= 4; slat++) {
+        const zSlat = THREE.MathUtils.lerp(-0.86, -1.18, slat / 5);
+        detailVerts.push(s * 1.04, 0.255, zSlat, s * 1.28, 0.255, zSlat);
+      }
+    }
+
+    const detailGeo = new THREE.BufferGeometry();
+    detailGeo.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(detailVerts, 3)
+    );
+    const detailLines = new THREE.LineSegments(
+      detailGeo,
+      this.holoFeatureLineMat
+    );
+    craft.add(detailLines);
+
+    const nodesGeo = new THREE.BufferGeometry();
+    nodesGeo.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(nodePositions, 3)
+    );
+    const nodesPoints = new THREE.Points(nodesGeo, this.holoNodePointsMat);
+    craft.add(nodesPoints);
+
+    const nozzleGeo = new THREE.CylinderGeometry(0.18, 0.15, 0.24, 12, 1, true);
+    nozzleGeo.rotateX(Math.PI / 2);
+    const nozzleWireGeo = new THREE.WireframeGeometry(nozzleGeo);
+
+    const plumeGeo = new THREE.PlaneGeometry(0.42, 1.55);
+    plumeGeo.rotateX(Math.PI / 2);
+
+    const enginePositions = [
+      { x: 1.16, y: 0.02, z: -2.42 },
+      { x: -1.16, y: 0.02, z: -2.42 },
+    ];
+
+    enginePositions.forEach((ep) => {
+      const nozzleLines = new THREE.LineSegments(
+        nozzleWireGeo,
+        this.holoFeatureLineMat
+      );
+      nozzleLines.position.set(ep.x, ep.y, ep.z);
+      craft.add(nozzleLines);
+
+      const plumeH = new THREE.Mesh(plumeGeo, this.thrusterPlumeMat);
+      plumeH.position.set(ep.x, ep.y, ep.z - 0.78);
+      craft.add(plumeH);
+
+      const plumeV = new THREE.Mesh(plumeGeo, this.thrusterPlumeMat);
+      plumeV.position.set(ep.x, ep.y, ep.z - 0.78);
+      plumeV.rotation.z = Math.PI / 2;
+      craft.add(plumeV);
+    });
+
+    this.engineGlowLight = new THREE.PointLight('#00e5ff', 5.0, 9.0);
+    this.engineGlowLight.position.set(0, 0.1, -2.4);
+    craft.add(this.engineGlowLight);
+
+    this.cockpitRimLight = new THREE.PointLight('#38bdf8', 3.5, 7.0);
+    this.cockpitRimLight.position.set(0, 0.9, 1.8);
+    craft.add(this.cockpitRimLight);
+  }
+
+  private createPlaceholderGalaxyTexture(): THREE.Texture {
     const gCanvas = document.createElement('canvas');
     gCanvas.width = 128;
     gCanvas.height = 128;
@@ -593,33 +1064,15 @@ export class ThanosSkillsScene3DSystem {
     gCtx.fillRect(0, 0, 128, 128);
     const galaxyTex = new THREE.CanvasTexture(gCanvas);
     galaxyTex.colorSpace = THREE.SRGBColorSpace;
-
-    const tCanvas = document.createElement('canvas');
-    tCanvas.width = 128;
-    tCanvas.height = 128;
-    const throneTex = new THREE.CanvasTexture(tCanvas);
-    throneTex.colorSpace = THREE.SRGBColorSpace;
-
-    const dCanvas = document.createElement('canvas');
-    dCanvas.width = 128;
-    dCanvas.height = 128;
-    const depthTex = new THREE.CanvasTexture(dCanvas);
-    depthTex.colorSpace = THREE.NoColorSpace;
-
-    return { galaxyTex, throneTex, depthTex };
+    return galaxyTex;
   }
 
-  private loadAndSplitThanosGalaxyAndThrone() {
+  private loadGalaxyBackgroundOnly() {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (this.disposed) return;
 
-      // -----------------------------------------------------------------------
-      // PART A: Build 3D Background Galaxy Texture (ONLY the galaxy part!)
-      // Inpaints/fills the central throne region (x: 0.30..0.70) using the
-      // surrounding crimson-violet cosmic nebula & stars from the left and right wings.
-      // -----------------------------------------------------------------------
       const galW = 1024;
       const galH = 576;
       const srcGalCanvas = document.createElement('canvas');
@@ -646,7 +1099,6 @@ export class ThanosSkillsScene3DSystem {
           const nx = x / galW;
           const idx = (y * galW + x) * 4;
 
-          // Smooth bell mask over the center where Thanos's Throne sits (nx in 0.28..0.72)
           const centerDist = Math.abs(nx - 0.5) / 0.23;
           const inpaintWeight =
             1.0 - THREE.MathUtils.smoothstep(centerDist, 0.55, 1.0);
@@ -657,8 +1109,7 @@ export class ThanosSkillsScene3DSystem {
             gOut[idx + 2] = gPx[idx + 2];
             gOut[idx + 3] = 255;
           } else {
-            // Sample pure galaxy pixels from the left galaxy wing (0.04..0.26) and right galaxy wing (0.74..0.96)
-            const t = (nx - 0.27) / 0.46; // 0..1 across center
+            const t = (nx - 0.27) / 0.46;
             const leftSampleX = Math.min(
               galW - 1,
               Math.max(0, Math.floor((0.05 + (1.0 - t) * 0.21) * galW))
@@ -706,75 +1157,6 @@ export class ThanosSkillsScene3DSystem {
       this.galaxyOnlyTex.dispose();
       this.galaxyOnlyTex = newGalaxyTex;
       this.galaxySkyMat.uniforms.uGalaxyMap.value = newGalaxyTex;
-
-      // -----------------------------------------------------------------------
-      // PART B: Build 3D Hovering Thanos Chair Throne Texture + 3D Depth Map
-      // Crops the central 48% width of Thanos-Chair-Throne_8d611bb4.jpg where
-      // Thanos sits on his hovering throne so proportions are 1:1 un-stretched.
-      // -----------------------------------------------------------------------
-      const size = 512;
-      const throneCanvas = document.createElement('canvas');
-      throneCanvas.width = size;
-      throneCanvas.height = size;
-      const tCtx = throneCanvas.getContext('2d', {
-        willReadFrequently: true,
-      })!;
-
-      const cropW = img.width * 0.48;
-      const cropX = (img.width - cropW) * 0.5;
-      tCtx.drawImage(img, cropX, 0, cropW, img.height, 0, 0, size, size);
-
-      const tImgData = tCtx.getImageData(0, 0, size, size);
-      const tPx = tImgData.data;
-
-      const depthCanvas = document.createElement('canvas');
-      depthCanvas.width = size;
-      depthCanvas.height = size;
-      const dCtx = depthCanvas.getContext('2d')!;
-      const dImgData = dCtx.createImageData(size, size);
-      const dOut = dImgData.data;
-
-      for (let y = 0; y < size; y++) {
-        const v = 1.0 - y / size;
-        for (let x = 0; x < size; x++) {
-          const u = x / size;
-          const i = (y * size + x) * 4;
-
-          const r = tPx[i] / 255;
-          const g = tPx[i + 1] / 255;
-          const b = tPx[i + 2] / 255;
-
-          const { mask, depth, thrusterGlow } =
-            computeThanosThroneMaskAndDepth(u, v, r, g, b);
-
-          dOut[i] = Math.round(depth * 255); // R: 3D Z-Relief Depth
-          dOut[i + 1] = Math.round(mask * 255); // G: Clean Throne & Thanos Silhouette
-          dOut[i + 2] = Math.round(thrusterGlow * 255); // B: Underside Blue Plasma Thrusters
-          dOut[i + 3] = 255;
-        }
-      }
-
-      dCtx.putImageData(dImgData, 0, 0);
-
-      const newThroneColorTex = new THREE.CanvasTexture(throneCanvas);
-      newThroneColorTex.colorSpace = THREE.SRGBColorSpace;
-      newThroneColorTex.minFilter = THREE.LinearFilter;
-      newThroneColorTex.magFilter = THREE.LinearFilter;
-
-      const newThroneDepthTex = new THREE.CanvasTexture(depthCanvas);
-      newThroneDepthTex.colorSpace = THREE.NoColorSpace;
-      newThroneDepthTex.minFilter = THREE.LinearFilter;
-      newThroneDepthTex.magFilter = THREE.LinearFilter;
-
-      this.throneColorTex.dispose();
-      this.throneDepthTex.dispose();
-      this.throneColorTex = newThroneColorTex;
-      this.throneDepthTex = newThroneDepthTex;
-
-      this.throneMat.uniforms.uColorMap.value = newThroneColorTex;
-      this.throneMat.uniforms.uDepthMap.value = newThroneDepthTex;
-      this.throneBackMat.uniforms.uColorMap.value = newThroneColorTex;
-      this.throneBackMat.uniforms.uDepthMap.value = newThroneDepthTex;
     };
 
     img.src = THANOS_THRONE_IMAGE_PATH;
@@ -797,113 +1179,138 @@ export class ThanosSkillsScene3DSystem {
     this.group.visible = wipeProgress > 0.001;
     if (!this.group.visible) return;
 
-    // Because Scene B is composited via the RealityStoneTransitionPass render target,
-    // keep the 3D Galaxy & 3D Thanos Chair Throne at full opacity inside Scene B while
-    // smoothly gliding the throne forward slightly as wipeProgress reaches 1.0.
-    const easedReveal = 1.0;
     const entryGlide = 1.0 - THREE.MathUtils.smoothstep(wipeProgress, 0.0, 0.85);
 
-    // 1. Update 3D Panoramic Galaxy Background Dome (ONLY the galaxy part)
+    // 1. Update 3D Panoramic Galaxy Background Dome
     this.galaxySkyMat.uniforms.uTime.value = elapsedTime;
     this.galaxySkyMat.uniforms.uOpacity.value = 1.0;
 
-    const stoneIdx = state.activeSkillStoneIndex;
-    if (stoneIdx >= 0 && stoneIdx < INFINITY_STONE_COLORS.length) {
-      _stoneColorTarget.set(INFINITY_STONE_COLORS[stoneIdx]);
-      this.galaxySkyMat.uniforms.uStoneAccent.value.lerp(_stoneColorTarget, 0.12);
+    const activeIdx = state.activeSkillStoneIndex;
+    if (activeIdx >= 0 && activeIdx < SKILLS_CATALOG.length) {
+      _stoneColorTarget.set(SKILLS_CATALOG[activeIdx].themeColor);
+      this.galaxySkyMat.uniforms.uStoneAccent.value.lerp(_stoneColorTarget, 0.14);
       this.galaxySkyMat.uniforms.uStoneBlend.value = THREE.MathUtils.lerp(
         this.galaxySkyMat.uniforms.uStoneBlend.value,
         1.0,
-        0.1
+        0.12
       );
-      this.cosmicRimLight.color.lerp(_stoneColorTarget, 0.15);
+      this.holoHullMat.uniforms.uRimColor.value.lerp(_stoneColorTarget, 0.12);
     } else {
+      _stoneColorTarget.set('#00e5ff');
+      this.holoHullMat.uniforms.uRimColor.value.lerp(_stoneColorTarget, 0.1);
       this.galaxySkyMat.uniforms.uStoneBlend.value = THREE.MathUtils.lerp(
         this.galaxySkyMat.uniforms.uStoneBlend.value,
         0.0,
         0.1
       );
-      _stoneColorTarget.set('#ef4444');
-      this.cosmicRimLight.color.lerp(_stoneColorTarget, 0.1);
     }
 
-    // Subtle 3D galaxy parallax opposite to pointer movement for deep-space immersion
     this.galaxyDomeGroup.position.set(-pointerX * 0.45, -pointerY * 0.28, 0);
     this.galaxyDomeGroup.rotation.y = pointerX * 0.05;
 
-    // 2. Update 3D Hovering Thanos Chair Throne (Center of screen, slightly back, moving by air!)
-    const hoverY = overrides.reducedMotion
-      ? 0
-      : Math.sin(elapsedTime * 1.55) * 0.16 +
-        Math.cos(elapsedTime * 3.1) * 0.035;
-    const hoverX = overrides.reducedMotion
-      ? 0
-      : Math.sin(elapsedTime * 0.85) * 0.07;
-    const hoverRoll = overrides.reducedMotion
-      ? 0
-      : Math.sin(elapsedTime * 1.1) * 0.032;
+    // 2. Update 3D Hypersonic Wireframe Aircraft Flight Path & Mouse-Controlled 3D Rotation
+    const flightMotion = overrides.reducedMotion ? 0.1 : 1.0;
 
-    const baseZ = isPortrait ? 1.15 : 1.95;
-    this.thronePivot.position.set(
-      hoverX + pointerX * 0.22,
-      0.06 + hoverY - entryGlide * 0.45 + pointerY * 0.15,
-      baseZ - entryGlide * 1.25
-    );
+    const flightX =
+      Math.sin(elapsedTime * 0.75 * flightMotion) * 0.85 + pointerX * 0.42;
+    const flightY =
+      0.38 +
+      Math.sin(elapsedTime * 1.5 * flightMotion) * 0.26 +
+      pointerY * 0.25 -
+      entryGlide * 0.45;
+    const flightZ =
+      (isPortrait ? 1.35 : 2.35) +
+      Math.cos(elapsedTime * 0.75 * flightMotion) * 0.48 -
+      entryGlide * 2.0;
 
-    // Interactive 3D rotation (like Iron Man) clamped to a heroic seated viewing arc
-    const clampedUserYaw = Math.sin(state.throneUserYaw) * 0.52;
+    this.spacecraftFlightGroup.position.set(flightX, flightY, flightZ);
+
+    const craftScale =
+      (isPortrait ? 0.54 : 0.72) * (0.85 + (1.0 - entryGlide) * 0.15);
+    this.spacecraftFlightGroup.scale.setScalar(craftScale);
+
     const targetRotY =
-      clampedUserYaw +
-      pointerX * 0.26 +
-      (overrides.reducedMotion ? 0 : Math.sin(elapsedTime * 0.6) * 0.08);
+      -0.62 +
+      pointerX * 1.15 +
+      state.throneUserYaw +
+      Math.cos(elapsedTime * 0.75 * flightMotion) * 0.18;
+
     const targetRotX =
-      0.04 +
-      state.throneUserPitch * 0.5 -
-      pointerY * 0.16 +
-      (overrides.reducedMotion ? 0 : Math.cos(elapsedTime * 0.75) * 0.04);
+      0.24 -
+      pointerY * 0.75 +
+      state.throneUserPitch +
+      Math.cos(elapsedTime * 1.5 * flightMotion) * 0.07;
 
-    const rotVelocity = Math.min(
-      1.0,
-      Math.abs(targetRotY - this.dampedRotY) * 2.4
-    );
-    this.dampedRotY = THREE.MathUtils.lerp(this.dampedRotY, targetRotY, 0.14);
-    this.dampedRotX = THREE.MathUtils.lerp(this.dampedRotX, targetRotX, 0.14);
+    const turnDeltaY = targetRotY - this.dampedRotY;
+    const targetRollZ =
+      -0.08 -
+      pointerX * 0.52 -
+      turnDeltaY * 1.65 -
+      Math.cos(elapsedTime * 0.75 * flightMotion) * 0.22;
 
-    const throneScale =
-      (isPortrait ? 0.76 : 0.94) *
-      (0.88 + (1.0 - entryGlide) * 0.12) *
-      (1.0 + rotVelocity * 0.05);
-    this.thronePivot.scale.setScalar(throneScale);
-    this.thronePivot.rotation.set(
+    this.dampedRotY = THREE.MathUtils.lerp(this.dampedRotY, targetRotY, 0.12);
+    this.dampedRotX = THREE.MathUtils.lerp(this.dampedRotX, targetRotX, 0.12);
+    this.dampedRollZ = THREE.MathUtils.lerp(this.dampedRollZ, targetRollZ, 0.12);
+
+    this.spacecraftRotationGroup.rotation.set(
       this.dampedRotX,
       this.dampedRotY,
-      hoverRoll - rotVelocity * 0.04
+      this.dampedRollZ
     );
 
-    // Thrust surges when the chair is ascending in mid-air or when the user spins it
-    const upwardThrust = overrides.reducedMotion
-      ? 1.0
-      : 1.0 + Math.max(0, Math.cos(elapsedTime * 1.55)) * 0.45 + rotVelocity * 0.6;
+    this.holoHullMat.uniforms.uTime.value = elapsedTime;
+    this.holoNodePointsMat.uniforms.uTime.value = elapsedTime;
 
-    const effectiveDepth = 1.18 * overrides.reliefMultiplier;
-    this.throneMat.uniforms.uTime.value = elapsedTime;
-    this.throneMat.uniforms.uOpacity.value = easedReveal;
-    this.throneMat.uniforms.uDepthStrength.value = effectiveDepth;
-    this.throneMat.uniforms.uHoverBoost.value = rotVelocity;
-
-    this.throneBackMat.uniforms.uTime.value = elapsedTime;
-    this.throneBackMat.uniforms.uOpacity.value = easedReveal;
-
+    const maneuverBoost = Math.min(1.2, Math.abs(turnDeltaY) * 4.5);
+    const thrustIntensity =
+      1.0 + maneuverBoost + Math.sin(elapsedTime * 8.0) * 0.15;
     this.thrusterPlumeMat.uniforms.uTime.value = elapsedTime;
-    this.thrusterPlumeMat.uniforms.uOpacity.value = easedReveal;
-    this.thrusterPlumeMat.uniforms.uThrustIntensity.value = upwardThrust;
+    this.thrusterPlumeMat.uniforms.uThrust.value = thrustIntensity;
+    this.engineGlowLight.intensity = 5.0 * thrustIntensity;
 
-    this.thrusterLightBottom.intensity = 5.2 * upwardThrust * easedReveal;
-    this.thrusterLightLeft.intensity = 3.6 * upwardThrust * easedReveal;
-    this.thrusterLightRight.intensity = 3.6 * upwardThrust * easedReveal;
-    this.cosmicRimLight.intensity = (4.5 + rotVelocity * 2.5) * easedReveal;
+    // 3. Update 3D Volumetric Extruded Skill Text Ring Orbiting in Deep Space
+    const orbitSpeed = 0.18 * flightMotion;
+    const ringRadiusX = isPortrait ? 2.65 : 4.35;
+    const ringRadiusZ = isPortrait ? 1.55 : 2.25;
 
-    // 3. Update 3D Orbiting Cosmic Asteroid Belt
+    for (let i = 0; i < this.skill3DBeacons.length; i++) {
+      const node = this.skill3DBeacons[i];
+      const angle =
+        node.orbitAngle -
+        elapsedTime * orbitSpeed +
+        state.throneUserYaw * 0.35 +
+        pointerX * 0.22;
+
+      const bx = Math.sin(angle) * ringRadiusX;
+      const bz = Math.cos(angle) * ringRadiusZ - 0.85;
+      const by =
+        0.55 +
+        Math.sin(angle * 2.0 + elapsedTime * 0.9 + node.verticalPhase) * 0.42 -
+        pointerY * 0.18;
+
+      node.rootGroup.position.set(bx, by, bz);
+
+      // Gentle 3D tilt so the 3D extruded depth slices are clearly visible as they orbit
+      node.rootGroup.rotation.y = Math.sin(angle) * 0.38;
+      node.rootGroup.rotation.x = Math.cos(angle) * 0.08;
+
+      const isHighlighted = activeIdx === i;
+      const depthFactor = THREE.MathUtils.smoothstep(bz, -3.5, 2.2);
+      const baseScale = isPortrait ? 0.56 : 0.74;
+      const targetScale =
+        baseScale *
+        (0.72 + depthFactor * 0.42) *
+        (isHighlighted ? 1.28 : 1.0);
+
+      node.rootGroup.scale.setScalar(targetScale);
+      node.frontMat.opacity =
+        (0.45 + depthFactor * 0.55) * (isHighlighted ? 1.0 : 0.9);
+      node.frameEdgeMat.opacity = isHighlighted
+        ? 1.0
+        : 0.35 + depthFactor * 0.45;
+    }
+
+    // 4. Update 3D Orbiting Cosmic Asteroid Belt
     const motionMult = overrides.reducedMotion ? 0.05 : 1.0;
     for (let i = 0; i < this.asteroidCount; i++) {
       const a = this.asteroidData[i];
@@ -931,16 +1338,27 @@ export class ThanosSkillsScene3DSystem {
   public dispose() {
     this.disposed = true;
     this.galaxySkyMat.dispose();
-    this.throneMat.dispose();
-    this.throneBackMat.dispose();
+    this.holoHullMat.dispose();
+    this.holoWireMat.dispose();
+    this.holoFeatureLineMat.dispose();
+    this.holoNodePointsMat.dispose();
     this.thrusterPlumeMat.dispose();
     this.asteroidMat.dispose();
     this.galaxyOnlyTex.dispose();
-    this.throneColorTex.dispose();
-    this.throneDepthTex.dispose();
+
+    this.skillTextures.forEach((tex) => tex.dispose());
+    this.skill3DBeacons.forEach((b) => {
+      b.frontMat.dispose();
+      b.extrudeBackMat.dispose();
+      b.frameEdgeMat.dispose();
+    });
 
     this.group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
+      if (
+        obj instanceof THREE.Mesh ||
+        obj instanceof THREE.LineSegments ||
+        obj instanceof THREE.Points
+      ) {
         obj.geometry.dispose();
       }
     });

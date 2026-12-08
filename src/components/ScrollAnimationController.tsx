@@ -36,8 +36,8 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
       if (p < 0.16) return 2;
       if (p < 0.23) return 3;
       if (p < 0.33) return 4;
-      if (p < 0.41) return 5;
-      if (p < 0.48) return 6;
+      if (p < 0.40) return 5;
+      if (p < 0.45) return 6;
       if (p < 0.78) return 7;
       return 8;
     };
@@ -394,10 +394,15 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
         smoothedProgress = targetProgress;
       }
 
-      // Play spatial transition sound when crossing between Screen 1 (Hero) and Screen 2 (About)
-      const isInAboutZone = smoothedProgress >= 0.59;
-      if (isInAboutZone !== wasInAboutZone) {
-        wasInAboutZone = isInAboutZone;
+      // Play spatial transition sound (/assets/aistudio/home-transition_8ecda214.wav)
+      // synchronized with Transition 1 (0.44 -> 0.51) between Screen 1 (Home/Hero) and Screen 2 (About):
+      // - Fires at 0.445 when scrolling down from Home into About (right as Galactus begins dissolving)
+      // - Fires at 0.495 when scrolling up from About back into Home (right as About dissolves back to Galactus)
+      if (!wasInAboutZone && smoothedProgress >= 0.445) {
+        wasInAboutZone = true;
+        cosmicAudio.playHomeTransitionSound();
+      } else if (wasInAboutZone && smoothedProgress <= 0.495) {
+        wasInAboutZone = false;
         cosmicAudio.playHomeTransitionSound();
       }
 

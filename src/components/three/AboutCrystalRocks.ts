@@ -11,6 +11,14 @@ export const IRONMAN_HOLOGRAM_IMAGES = [
   '/assets/aistudio/ironman_blue_neon_57f7be01.jpg',
 ] as const;
 
+interface FingerArticulationRig {
+  prox: THREE.Group;
+  mid: THREE.Group;
+  dist: THREE.Group;
+  splayZ: number;
+  isThumb?: boolean;
+}
+
 interface HudRingSatellite {
   group: THREE.Group;
   basePos: THREE.Vector3;
@@ -134,7 +142,8 @@ function computeIronManAnatomicalDepth(
 /**
  * Renders the 3D Iron Man Blue Neon Hologram in the About Section using a high-resolution
  * 3D Volumetric Depth-Relief & Wireframe Lattice Rig sculpted directly from the user's
- * Iron Man hologram image (/assets/aistudio/ironman_shape_8d198236.jpg).
+ * Iron Man hologram image (/assets/aistudio/ironman_shape_8d198236.jpg), complete with a
+ * 3D Articulated Iron Man Blue-Neon Holographic Arm, Hand & 5 Mechanical Fingers Rig.
  */
 export class AboutCrystalRocksSystem {
   public readonly group: THREE.Group;
@@ -153,6 +162,23 @@ export class AboutCrystalRocksSystem {
   private arcReactor3DGroup: THREE.Group;
   private arcOuterRing: THREE.Mesh;
   private arcInnerSpinGroup: THREE.Group;
+
+  // 3D Articulated Iron Man Blue-Neon Holographic Arm, Hand & 5 Mechanical Fingers Rig
+  // Connected directly to Iron Man's shoulder socket:
+  // - Hangs lower down in the About section with all 5 articulated mechanical fingers clearly visible
+  // - Rises up on scroll to Skills as the Reality Stone in Iron Man's hand glows blazing crimson red!
+  private shoulderJointGroup!: THREE.Group;
+  private elbowJointGroup!: THREE.Group;
+  private wristJointGroup!: THREE.Group;
+  private fingerRigs: FingerArticulationRig[] = [];
+  private ironManArmShellMat!: THREE.ShaderMaterial;
+  private ironManArmEdgeMat!: THREE.LineBasicMaterial;
+  private nanoConduitEdgeMat!: THREE.LineBasicMaterial;
+  private realityStoneSocketGroup!: THREE.Group;
+  private realityStoneGemMesh!: THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshBasicMaterial>;
+  private realityStoneHaloRing1!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private realityStoneHaloRing2!: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private realityStoneLight!: THREE.PointLight;
 
   // Textures (Color + Synthesized 3D Depth/Mask Map for each chapter view)
   private colorTextures: THREE.Texture[] = [];
@@ -285,6 +311,7 @@ export class AboutCrystalRocksSystem {
         uNeonBlue: { value: new THREE.Color('#0ea5e9') },
         uDeepBlue: { value: new THREE.Color('#04152d') },
         uCoralAccent: { value: new THREE.Color('#fb7185') },
+        uRealityCrimsonGlow: { value: 0.0 },
       },
       vertexShader: sharedVertexShader,
       fragmentShader: `
@@ -298,6 +325,7 @@ export class AboutCrystalRocksSystem {
         uniform vec3 uNeonBlue;
         uniform vec3 uDeepBlue;
         uniform vec3 uCoralAccent;
+        uniform float uRealityCrimsonGlow;
 
         varying vec2 vUv;
         varying vec3 vNormal;
@@ -350,6 +378,13 @@ export class AboutCrystalRocksSystem {
           finalCol += uNeonCyan * (holoSweep * 0.42 + reactorGlow * 0.75 + eyeGlow * 0.55);
           // Concentric ripple shockwave + electric zigzag neon flash during slide change
           finalCol += mix(uNeonCyan, vec3(1.0), 0.45) * vRippleRing * 1.45 * isSubject;
+
+          // Crimson Reality Stone energy reflection across Iron Man's shoulder & chest hologram as his raised hand ignites
+          if (uRealityCrimsonGlow > 0.01) {
+            float handProximity = exp(-pow(length(vUv - vec2(0.68, 0.34)) * 2.1, 2.0));
+            vec3 crimsonReflect = vec3(1.0, 0.12, 0.05) * uRealityCrimsonGlow * (fresnel * 1.35 + handProximity * 1.05);
+            finalCol = mix(finalCol, finalCol + crimsonReflect, isSubject);
+          }
 
           // Make the interior of the 3D Iron Man bust solidly volumetric while background grid lines are additive-like
           float finalAlpha = clamp(
@@ -548,6 +583,10 @@ export class AboutCrystalRocksSystem {
     this.helmetNeonLight.position.set(0.0, 1.35, 2.1);
     this.monolithPivot.add(this.helmetNeonLight);
 
+    // 7B. Build the 3D Articulated Iron Man Blue-Neon Holographic Arm, Hand & 5 Mechanical Fingers
+    //     Connected directly to Iron Man's shoulder socket!
+    this.buildIronManArticulatedArmAndHand();
+
     // 8. Floating 3D Stark HUD Schematic Rings in the surrounding 3D space
     this.buildFloatingCadSatellites();
 
@@ -599,8 +638,321 @@ export class AboutCrystalRocksSystem {
 
     this.group.add(this.voxelInstancedMesh);
 
-    // 10. Load the user's Iron Man hologram images & synthesize their 3D anatomical depth maps
+    // 10. Load the user's Iron Man hologram images
     this.loadAndProcessHologramImages();
+  }
+
+  /**
+   * Builds a true 3D Articulated Iron Man Mark-85 Blue-Neon Holographic Arm, Forearm,
+   * Metacarpal Nano-Gauntlet Chassis, and 5 Multi-Jointed Mechanical Fingers (Thumb + Index +
+   * Middle + Ring + Pinky) connected directly into Iron Man's foreground shoulder socket.
+   */
+  private buildIronManArticulatedArmAndHand() {
+    // Shared X-Ray Blue-Neon Hologram Shader for Iron Man's 3D Arm, Hand & 5 Fingers
+    this.ironManArmShellMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 1.0 },
+        uRealityGlow: { value: 0.0 },
+      },
+      vertexShader: `
+        varying vec3 vNormal;
+        varying vec3 vViewPos;
+        varying vec3 vLocalPos;
+
+        void main() {
+          vLocalPos = position;
+          vNormal = normalize(normalMatrix * normal);
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform float uRealityGlow;
+
+        varying vec3 vNormal;
+        varying vec3 vViewPos;
+        varying vec3 vLocalPos;
+
+        void main() {
+          if (uOpacity < 0.01) discard;
+
+          vec3 viewDir = normalize(vViewPos);
+          float fresnel = pow(1.0 - abs(dot(viewDir, normalize(vNormal))), 1.85);
+
+          // Stark Holographic Scanline & Deep Blue X-Ray Armor Core (matching ironman_blue_neon_full.jpeg)
+          float scanline = 0.88 + 0.12 * sin(vLocalPos.y * 55.0 - uTime * 9.0);
+          vec3 deepBlueCore = vec3(0.02, 0.08, 0.18);
+          vec3 neonCyanRim = vec3(0.0, 0.95, 1.0);
+          vec3 neonBlueMid = vec3(0.06, 0.58, 0.96);
+
+          vec3 holoCol = mix(deepBlueCore, neonBlueMid, fresnel * 0.75) * scanline;
+          holoCol += neonCyanRim * pow(fresnel, 1.5) * 1.15;
+
+          // Crimson Reality Stone energy surge coursing through Iron Man's hand & fingers when raised!
+          vec3 realityCrimson = vec3(1.0, 0.12, 0.04);
+          float pulse = 0.85 + 0.25 * sin(uTime * 15.0 + vLocalPos.y * 12.0);
+          holoCol = mix(holoCol, holoCol + realityCrimson * (0.55 + fresnel * 1.65) * pulse, uRealityGlow * 0.85);
+
+          float alpha = clamp((0.58 + fresnel * 0.40) * uOpacity, 0.0, 0.96);
+          gl_FragColor = vec4(holoCol, alpha);
+        }
+      `,
+    });
+
+    // Bright Electric Blue-Cyan Neon Outline Material for every armor plate & finger phalanx
+    this.ironManArmEdgeMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color('#00f2fe'),
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    // Dorsal Nano-Gauntlet Conduit Lines (shift from Cyan to Crimson Red as Reality Stone ignites)
+    this.nanoConduitEdgeMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color('#38bdf8'),
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    // Helper to create an armored 3D hologram part with glowing neon wireframe outlines
+    const createArmoredPart = (
+      geo: THREE.BufferGeometry,
+      useConduitEdge = false
+    ): THREE.Group => {
+      const partGroup = new THREE.Group();
+      const mesh = new THREE.Mesh(geo, this.ironManArmShellMat);
+      partGroup.add(mesh);
+
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geo, 18),
+        useConduitEdge ? this.nanoConduitEdgeMat : this.ironManArmEdgeMat
+      );
+      partGroup.add(edges);
+      return partGroup;
+    };
+
+    // =========================================================================
+    // 1. SHOULDER JOINT & UPPER ARM (BICEP) — Anchored in Iron Man's Shoulder Socket
+    //    In ironman_shape_8d198236.jpg, the foreground shoulder socket is at (x = +1.16, y = -0.78, z = 0.82)
+    // =========================================================================
+    this.shoulderJointGroup = new THREE.Group();
+    this.shoulderJointGroup.position.set(1.16, -0.78, 0.82);
+    this.monolithPivot.add(this.shoulderJointGroup);
+
+    // Shoulder Deltoid Socket Ring
+    const shoulderRingGeo = new THREE.TorusGeometry(0.38, 0.022, 10, 28);
+    const shoulderRing = createArmoredPart(shoulderRingGeo);
+    shoulderRing.rotation.x = Math.PI * 0.45;
+    this.shoulderJointGroup.add(shoulderRing);
+
+    // Sculpted Hexagonal Upper-Arm (Bicep/Tricep) Armor Shell (y: 0 -> -1.02)
+    const bicepGeo = new THREE.CylinderGeometry(0.35, 0.28, 0.98, 8, 2);
+    bicepGeo.translate(0, -0.52, 0);
+    bicepGeo.scale(1.0, 1.0, 0.88);
+    this.shoulderJointGroup.add(createArmoredPart(bicepGeo));
+
+    // Upper-Arm Outer Pauldron Fin
+    const bicepPlateGeo = new THREE.BoxGeometry(0.14, 0.72, 0.42);
+    bicepPlateGeo.translate(0.28, -0.48, 0.04);
+    this.shoulderJointGroup.add(createArmoredPart(bicepPlateGeo));
+
+    // =========================================================================
+    // 2. ELBOW JOINT & FOREARM GAUNTLET BRACER (y: 0 -> -1.04)
+    // =========================================================================
+    this.elbowJointGroup = new THREE.Group();
+    this.elbowJointGroup.position.set(0, -1.02, 0.04);
+    this.shoulderJointGroup.add(this.elbowJointGroup);
+
+    // Mechanical Elbow Servo Joint
+    const elbowGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.22, 12);
+    elbowGeo.rotateZ(Math.PI * 0.5);
+    this.elbowJointGroup.add(createArmoredPart(elbowGeo));
+
+    // Sculpted Iron Man Forearm Gauntlet Bracer
+    const forearmGeo = new THREE.CylinderGeometry(0.31, 0.23, 0.96, 8, 3);
+    forearmGeo.translate(0, -0.52, 0);
+    forearmGeo.scale(1.05, 1.0, 0.86);
+    this.elbowJointGroup.add(createArmoredPart(forearmGeo));
+
+    // Forearm Dorsal Nano-Gauntlet Armor Cuff & Energy Channels
+    const dorsalCuffGeo = new THREE.BoxGeometry(0.36, 0.82, 0.14);
+    dorsalCuffGeo.translate(0, -0.52, 0.22);
+    this.elbowJointGroup.add(createArmoredPart(dorsalCuffGeo, true));
+
+    // =========================================================================
+    // 3. WRIST JOINT & METACARPAL IRON MAN HAND CHASSIS
+    // =========================================================================
+    this.wristJointGroup = new THREE.Group();
+    this.wristJointGroup.position.set(0, -1.02, 0.05);
+    this.elbowJointGroup.add(this.wristJointGroup);
+
+    // Wrist Articulation Collar
+    const wristCollarGeo = new THREE.TorusGeometry(0.22, 0.018, 8, 24);
+    wristCollarGeo.rotateX(Math.PI * 0.5);
+    this.wristJointGroup.add(createArmoredPart(wristCollarGeo));
+
+    // Sculpted Metacarpal Hand Body (Palm + Dorsal Back of Hand)
+    const handBodyGeo = new THREE.BoxGeometry(0.56, 0.54, 0.18, 2, 2, 1);
+    handBodyGeo.translate(0, -0.28, 0.02);
+    this.wristJointGroup.add(createArmoredPart(handBodyGeo));
+
+    // Dorsal Nano-Gauntlet Backplate & Repulsor Core Housing on Back of Hand
+    const dorsalPlateGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.08, 6);
+    dorsalPlateGeo.rotateX(Math.PI * 0.5);
+    dorsalPlateGeo.translate(0, -0.26, 0.12);
+    this.wristJointGroup.add(createArmoredPart(dorsalPlateGeo, true));
+
+    // Palm Repulsor Ring (on the underside of the hand)
+    const palmRepulsorGeo = new THREE.TorusGeometry(0.13, 0.015, 8, 24);
+    palmRepulsorGeo.translate(0, -0.28, -0.09);
+    this.wristJointGroup.add(createArmoredPart(palmRepulsorGeo));
+
+    // =========================================================================
+    // 4. FIVE 3D ARTICULATED MECHANICAL IRON MAN FINGERS (THUMB + 4 FINGERS)
+    //    Every phalanx is an individual 3D armored mesh with glowing neon edges!
+    // =========================================================================
+    this.fingerRigs = [];
+
+    // 4A. Articulated 3D Thumb (mounted on the radial side of the hand)
+    const thumbProx = new THREE.Group();
+    thumbProx.position.set(-0.31, -0.18, 0.05);
+    this.wristJointGroup.add(thumbProx);
+
+    const thumbSeg1Geo = new THREE.BoxGeometry(0.13, 0.22, 0.13);
+    thumbSeg1Geo.translate(0, -0.11, 0);
+    thumbProx.add(createArmoredPart(thumbSeg1Geo, true));
+
+    const thumbMid = new THREE.Group();
+    thumbMid.position.set(0, -0.23, 0);
+    thumbProx.add(thumbMid);
+
+    const thumbSeg2Geo = new THREE.BoxGeometry(0.115, 0.20, 0.115);
+    thumbSeg2Geo.translate(0, -0.10, 0);
+    thumbMid.add(createArmoredPart(thumbSeg2Geo, true));
+
+    const thumbDist = new THREE.Group();
+    thumbDist.position.set(0, -0.21, 0);
+    thumbMid.add(thumbDist);
+
+    const thumbTipGeo = new THREE.ConeGeometry(0.068, 0.15, 6);
+    thumbTipGeo.rotateX(Math.PI);
+    thumbTipGeo.translate(0, -0.075, 0);
+    thumbDist.add(createArmoredPart(thumbTipGeo, true));
+
+    this.fingerRigs.push({
+      prox: thumbProx,
+      mid: thumbMid,
+      dist: thumbDist,
+      splayZ: -0.48,
+      isThumb: true,
+    });
+
+    // 4B. Four Main Articulated Mechanical Fingers (Index, Middle, Ring, Pinky)
+    const fingerSpecs = [
+      { name: 'index', x: -0.21, y: -0.55, z: 0.02, len1: 0.25, len2: 0.20, len3: 0.16, width: 0.115, splayZ: -0.14 },
+      { name: 'middle', x: -0.07, y: -0.58, z: 0.03, len1: 0.28, len2: 0.22, len3: 0.17, width: 0.12, splayZ: -0.04 },
+      { name: 'ring', x: 0.07, y: -0.56, z: 0.02, len1: 0.26, len2: 0.20, len3: 0.16, width: 0.115, splayZ: 0.05 },
+      { name: 'pinky', x: 0.21, y: -0.52, z: 0.00, len1: 0.21, len2: 0.17, len3: 0.14, width: 0.10, splayZ: 0.15 },
+    ];
+
+    fingerSpecs.forEach((spec) => {
+      // Knuckle Servo Socket on Metacarpal Ridge
+      const knuckleKnobGeo = new THREE.CylinderGeometry(spec.width * 0.55, spec.width * 0.55, 0.12, 8);
+      knuckleKnobGeo.rotateZ(Math.PI * 0.5);
+      knuckleKnobGeo.translate(spec.x, spec.y, spec.z + 0.04);
+      this.wristJointGroup.add(createArmoredPart(knuckleKnobGeo, true));
+
+      // Proximal Phalanx
+      const prox = new THREE.Group();
+      prox.position.set(spec.x, spec.y, spec.z);
+      this.wristJointGroup.add(prox);
+
+      const seg1Geo = new THREE.BoxGeometry(spec.width, spec.len1, spec.width * 1.05);
+      seg1Geo.translate(0, -spec.len1 * 0.5, 0);
+      prox.add(createArmoredPart(seg1Geo, true));
+
+      // Middle Phalanx
+      const mid = new THREE.Group();
+      mid.position.set(0, -spec.len1 - 0.015, 0);
+      prox.add(mid);
+
+      const seg2Geo = new THREE.BoxGeometry(spec.width * 0.92, spec.len2, spec.width * 0.95);
+      seg2Geo.translate(0, -spec.len2 * 0.5, 0);
+      mid.add(createArmoredPart(seg2Geo, true));
+
+      // Distal Phalanx (Armored Fingertip)
+      const dist = new THREE.Group();
+      dist.position.set(0, -spec.len2 - 0.015, 0);
+      mid.add(dist);
+
+      const seg3Geo = new THREE.BoxGeometry(spec.width * 0.82, spec.len3, spec.width * 0.85);
+      seg3Geo.translate(0, -spec.len3 * 0.5, 0);
+      dist.add(createArmoredPart(seg3Geo, true));
+
+      this.fingerRigs.push({
+        prox,
+        mid,
+        dist,
+        splayZ: spec.splayZ,
+      });
+    });
+
+    // =========================================================================
+    // 5. 3D REALITY STONE SOCKET ON IRON MAN'S HAND KNUCKLE
+    //    Glows blazing crimson red when the hand moves up on scroll to Skills!
+    // =========================================================================
+    this.realityStoneSocketGroup = new THREE.Group();
+    // Mounted prominently on the dorsal knuckle ridge of Iron Man's hand
+    this.realityStoneSocketGroup.position.set(0.05, -0.48, 0.16);
+    this.wristJointGroup.add(this.realityStoneSocketGroup);
+
+    const gemGeo = new THREE.OctahedronGeometry(0.095, 1);
+    const gemMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#ff1a1a'),
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+    });
+    this.realityStoneGemMesh = new THREE.Mesh(gemGeo, gemMat);
+    this.realityStoneSocketGroup.add(this.realityStoneGemMesh);
+
+    const haloGeo1 = new THREE.RingGeometry(0.12, 0.17, 32);
+    const haloMat1 = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#ff2a15'),
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.realityStoneHaloRing1 = new THREE.Mesh(haloGeo1, haloMat1);
+    this.realityStoneSocketGroup.add(this.realityStoneHaloRing1);
+
+    const haloGeo2 = new THREE.RingGeometry(0.22, 0.28, 32);
+    const haloMat2 = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#ff6b35'),
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.realityStoneHaloRing2 = new THREE.Mesh(haloGeo2, haloMat2);
+    this.realityStoneSocketGroup.add(this.realityStoneHaloRing2);
+
+    this.realityStoneLight = new THREE.PointLight('#ff1a1a', 0.0, 9.5);
+    this.realityStoneLight.position.set(0, 0, 0.35);
+    this.realityStoneSocketGroup.add(this.realityStoneLight);
   }
 
   private createPlaceholderTextures() {
@@ -886,12 +1238,16 @@ export class AboutCrystalRocksSystem {
     }
 
     // Update 3D Relief & Wireframe Shaders
+    const handRaise = THREE.MathUtils.clamp(state.ironManHandRaise || 0, 0, 1);
+    const realityGlow = THREE.MathUtils.clamp(state.realityStoneGlow || 0, 0, 1);
+
     const effectiveDepth = 1.08 * overrides.reliefMultiplier;
     this.reliefMat.uniforms.uTime.value = elapsedTime;
     this.reliefMat.uniforms.uOpacity.value = easedReveal;
     this.reliefMat.uniforms.uDepthStrength.value = effectiveDepth;
     this.reliefMat.uniforms.uPulseBoost.value = rotVelocity;
     this.reliefMat.uniforms.uSlideWave.value = this.slideWaveEnergy;
+    this.reliefMat.uniforms.uRealityCrimsonGlow.value = realityGlow;
 
     this.wireframeMat.uniforms.uTime.value = elapsedTime;
     this.wireframeMat.uniforms.uDepthStrength.value = effectiveDepth + 0.02;
@@ -905,6 +1261,111 @@ export class AboutCrystalRocksSystem {
     this.rearEchoMat.uniforms.uSlideWave.value = this.slideWaveEnergy;
     this.rearEchoMat.uniforms.uOpacity.value =
       (0.34 + rotVelocity * 0.22 + this.slideWaveEnergy * 0.25) * easedReveal;
+
+    // =========================================================================
+    // Update 3D Articulated Iron Man Arm, Hand & 5 Mechanical Fingers + Reality Stone
+    // - Connected directly to Iron Man's shoulder socket (x = +1.16, y = -0.78, z = 0.82)
+    // - In About Section (handRaise = 0): Arm hangs lower down with all 5 fingers clearly spread
+    // - When scrolling to Skills (handRaise -> 1): Shoulder & elbow bend upward to raise the hand,
+    //   the 5 fingers articulate, and the Reality Stone glows blazing crimson red (realityGlow -> 1)!
+    // =========================================================================
+    const easedHandRaise = THREE.MathUtils.smoothstep(handRaise, 0.0, 1.0);
+    const idleBreath = overrides.reducedMotion
+      ? 0
+      : Math.sin(elapsedTime * 2.0 + 0.6) * 0.035;
+
+    // 1. Shoulder Joint Articulation (pivots from hanging down to raised forward)
+    this.shoulderJointGroup.rotation.set(
+      THREE.MathUtils.lerp(0.18, -0.52, easedHandRaise) + idleBreath * 0.4,
+      THREE.MathUtils.lerp(-0.14, -0.26, easedHandRaise),
+      THREE.MathUtils.lerp(-0.14, 0.16, easedHandRaise)
+    );
+    this.shoulderJointGroup.scale.setScalar(easedReveal);
+
+    // 2. Elbow Joint Articulation (bends forearm from lower-down rest to raised heroic pose)
+    this.elbowJointGroup.rotation.set(
+      THREE.MathUtils.lerp(-0.42, -1.62, easedHandRaise) - idleBreath * 0.6,
+      THREE.MathUtils.lerp(0.12, 0.24, easedHandRaise),
+      THREE.MathUtils.lerp(0.16, 0.34, easedHandRaise)
+    );
+
+    // 3. Wrist Joint Articulation (angles the dorsal hand & 5 fingers clearly toward camera)
+    this.wristJointGroup.rotation.set(
+      THREE.MathUtils.lerp(-0.18, 0.24, easedHandRaise),
+      THREE.MathUtils.lerp(0.24, -0.16, easedHandRaise),
+      THREE.MathUtils.lerp(0.06, -0.10, easedHandRaise)
+    );
+
+    // 4. Articulated 5 Mechanical Fingers (Thumb + Index + Middle + Ring + Pinky)
+    //    Clearly splayed & visible when lower down; curling slightly with energy as the hand rises!
+    for (let fIdx = 0; fIdx < this.fingerRigs.length; fIdx++) {
+      const f = this.fingerRigs[fIdx];
+      const fingerWave = overrides.reducedMotion
+        ? 0
+        : Math.sin(elapsedTime * 2.6 + fIdx * 0.65) * 0.06;
+
+      if (f.isThumb) {
+        f.prox.rotation.set(
+          THREE.MathUtils.lerp(-0.22, -0.55, easedHandRaise) + fingerWave,
+          0.35,
+          f.splayZ
+        );
+        f.mid.rotation.set(
+          THREE.MathUtils.lerp(-0.28, -0.62, easedHandRaise),
+          0,
+          0
+        );
+        f.dist.rotation.set(
+          THREE.MathUtils.lerp(-0.20, -0.48, easedHandRaise),
+          0,
+          0
+        );
+      } else {
+        const baseCurl = THREE.MathUtils.lerp(-0.26, -0.78, easedHandRaise) + fingerWave;
+        f.prox.rotation.set(baseCurl, 0, f.splayZ * (1.15 - easedHandRaise * 0.35));
+        f.mid.rotation.set(baseCurl * 0.95, 0, 0);
+        f.dist.rotation.set(baseCurl * 0.85, 0, 0);
+      }
+    }
+
+    // 5. Update Iron Man Holographic Arm Materials & Crimson Reality Stone Surge
+    this.ironManArmShellMat.uniforms.uTime.value = elapsedTime;
+    this.ironManArmShellMat.uniforms.uOpacity.value = easedReveal;
+    this.ironManArmShellMat.uniforms.uRealityGlow.value = realityGlow;
+
+    this.ironManArmEdgeMat.opacity = 0.92 * easedReveal;
+    this.nanoConduitEdgeMat.opacity = 0.96 * easedReveal;
+    this.nanoConduitEdgeMat.color.setRGB(
+      THREE.MathUtils.lerp(0.0, 1.0, realityGlow),
+      THREE.MathUtils.lerp(0.95, 0.16, realityGlow),
+      THREE.MathUtils.lerp(1.0, 0.08, realityGlow)
+    );
+
+    // 6. Animate 3D Reality Stone Gem & Expanding Crimson Aether Halo Rings on the Hand Knuckle
+    const stoneBeat = 1.0 + 0.25 * Math.sin(elapsedTime * 14.0) * realityGlow;
+    const gemScale = (0.45 + realityGlow * 1.45) * stoneBeat;
+    this.realityStoneGemMesh.scale.setScalar(gemScale);
+    this.realityStoneGemMesh.rotation.y = elapsedTime * 2.4;
+    this.realityStoneGemMesh.rotation.x = elapsedTime * 1.6;
+    this.realityStoneGemMesh.material.opacity =
+      (0.38 + realityGlow * 0.62) * easedReveal;
+
+    const ringCycle1 = (elapsedTime * 1.6) % 1.0;
+    this.realityStoneHaloRing1.scale.setScalar(
+      0.6 + ringCycle1 * (2.6 + realityGlow * 2.2)
+    );
+    this.realityStoneHaloRing1.material.opacity =
+      (1.0 - ringCycle1) * realityGlow * 0.9 * easedReveal;
+
+    const ringCycle2 = (elapsedTime * 1.6 + 0.5) % 1.0;
+    this.realityStoneHaloRing2.scale.setScalar(
+      0.6 + ringCycle2 * (3.2 + realityGlow * 2.8)
+    );
+    this.realityStoneHaloRing2.material.opacity =
+      (1.0 - ringCycle2) * realityGlow * 0.75 * easedReveal;
+
+    this.realityStoneLight.intensity =
+      realityGlow * (8.5 + 3.0 * Math.sin(elapsedTime * 16.0)) * easedReveal;
 
     // Dynamic Neon Point Lights
     this.arcReactorLight.intensity =
@@ -970,6 +1431,12 @@ export class AboutCrystalRocksSystem {
     this.reliefMat.dispose();
     this.wireframeMat.dispose();
     this.rearEchoMat.dispose();
+    this.ironManArmShellMat.dispose();
+    this.ironManArmEdgeMat.dispose();
+    this.nanoConduitEdgeMat.dispose();
+    this.realityStoneGemMesh.material.dispose();
+    this.realityStoneHaloRing1.material.dispose();
+    this.realityStoneHaloRing2.material.dispose();
     this.cyanNeonEdgeMat.dispose();
     this.brightBlueEdgeMat.dispose();
     this.coralTelemetryEdgeMat.dispose();

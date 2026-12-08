@@ -200,15 +200,11 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
         lastDragY = e.clientY;
 
         if (cinematicStateRef.current.skillsRevealProgress >= 0.25) {
-          cinematicStateRef.current.throneUserYaw = THREE.MathUtils.clamp(
-            cinematicStateRef.current.throneUserYaw + dx * 0.0055,
-            -0.8,
-            0.8
-          );
+          cinematicStateRef.current.throneUserYaw += dx * 0.0075;
           cinematicStateRef.current.throneUserPitch = THREE.MathUtils.clamp(
-            cinematicStateRef.current.throneUserPitch + dy * 0.0038,
-            -0.38,
-            0.38
+            cinematicStateRef.current.throneUserPitch + dy * 0.0055,
+            -0.85,
+            0.85
           );
         } else if (cinematicStateRef.current.aboutRevealProgress >= 0.25) {
           cinematicStateRef.current.aboutRockUserYaw += dx * 0.0065;

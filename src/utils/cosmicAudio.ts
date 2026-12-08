@@ -26,6 +26,7 @@ class CosmicAudioEngine {
   // Holographic screen transition audio (/assets/aistudio/home-transition_8ecda214.wav)
   private transitionAudioBuffer: AudioBuffer | null = null;
   private transitionBufferLoading = false;
+  private transitionSourceNode: AudioBufferSourceNode | null = null;
   private fallbackTransitionAudio: HTMLAudioElement | null = null;
 
   // Decoded Web Audio buffer & seamless single-stream nodes for /assets/aistudio/laser-beam-sound_b3d8c3ea.mp4
@@ -461,18 +462,34 @@ class CosmicAudioEngine {
   }
 
   /**
-   * Plays /assets/aistudio/home-transition_8ecda214.wav during the holographic transition
-   * between the Hero screen and the About Me section.
+   * Plays /assets/aistudio/home-transition_8ecda214.wav synchronized with the
+   * 3D holographic transition between the Home (Hero) section and the About section.
    */
   public playHomeTransitionSound() {
     if (this.isMuted) return;
 
     const perfNow = performance.now();
-    if (perfNow - this.lastTransitionTime < 450) return;
+    if (perfNow - this.lastTransitionTime < 220) return;
     this.lastTransitionTime = perfNow;
 
     this.initContext();
     this.stopLaserBeamSingleStream(true);
+
+    // Stop any previous transition sound instance so back-and-forth transitions stay tightly synced
+    if (this.transitionSourceNode) {
+      try {
+        this.transitionSourceNode.stop();
+        this.transitionSourceNode.disconnect();
+      } catch {
+        // Ignore if already stopped
+      }
+      this.transitionSourceNode = null;
+    }
+
+    if (this.fallbackTransitionAudio && !this.fallbackTransitionAudio.paused) {
+      this.fallbackTransitionAudio.pause();
+      this.fallbackTransitionAudio.currentTime = 0;
+    }
 
     if (this.ctx && this.transitionAudioBuffer && this.masterGain) {
       if (this.ctx.state === 'suspended') {
@@ -487,7 +504,13 @@ class CosmicAudioEngine {
 
       source.connect(gain);
       gain.connect(this.masterGain);
-      source.start(0);
+      source.onended = () => {
+        if (this.transitionSourceNode === source) {
+          this.transitionSourceNode = null;
+        }
+      };
+      source.start(now);
+      this.transitionSourceNode = source;
     } else if (this.fallbackTransitionAudio) {
       this.fallbackTransitionAudio.currentTime = 0;
       this.fallbackTransitionAudio.volume = Math.min(1, this.masterVolume * 0.95);

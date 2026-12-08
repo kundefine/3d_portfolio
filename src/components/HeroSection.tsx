@@ -453,7 +453,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   { stage: 5 as SceneStage, label: '05. Name Wireframe' },
                   { stage: 6 as SceneStage, label: '06. Hero Reveal' },
                   { stage: 7 as SceneStage, label: '07. About (Iron Man)' },
-                  { stage: 8 as SceneStage, label: '08. My Skills (Thanos)' },
+                  { stage: 8 as SceneStage, label: '08. My Skills' },
                 ].map((item) => {
                   const isActive = activeStage === item.stage;
                   return (

@@ -77,7 +77,7 @@ const ABOUT_SLIDES: AboutSlideItem[] = [
       'Performance Optimization',
     ],
     accentHex: '#c084fc', // Amethyst crystal accent
-    scrollRatio: 0.62,
+    scrollRatio: 0.60,
     rockYawDeg: 32,
   },
   {
@@ -99,7 +99,7 @@ const ABOUT_SLIDES: AboutSlideItem[] = [
       'System-Level Engineering',
     ],
     accentHex: '#00f2fe', // Cyan-teal accent
-    scrollRatio: 0.71,
+    scrollRatio: 0.67,
     rockYawDeg: 76,
   },
 ];

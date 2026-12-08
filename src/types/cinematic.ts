@@ -62,7 +62,9 @@ export interface CinematicState {
   aboutRockUserPitch: number; // Interactive drag/slider pitch offset
 
   // Screen 3 (MY SKILLS Section) & About-to-Skills Reality Transition State
-  skillsTransitionProgress: number; // 0 -> 1 -> 0 crimson Reality Stone wave between About and Skills
+  ironManHandRaise: number; // 0 = hand lower down in About, 1 = hand raised up when scrolling to Skills
+  realityStoneGlow: number; // 0 = dormant, 1 = Reality Stone in Iron Man's hand glows blazing crimson red
+  skillsTransitionProgress: number; // 0 -> 1 crimson Reality Stone wipe between About and Skills
   skillsRevealProgress: number; // 0 = hidden, 1 = 3D Galaxy + 3D Hovering Thanos Throne fully active
   throneUserYaw: number; // Interactive drag/slider yaw for Thanos's 3D Chair Throne
   throneUserPitch: number; // Interactive drag/slider pitch for Thanos's 3D Chair Throne
@@ -132,6 +134,8 @@ export const INITIAL_CINEMATIC_STATE: CinematicState = {
   aboutChapterProgress: 0,
   aboutRockUserYaw: 0,
   aboutRockUserPitch: 0,
+  ironManHandRaise: 0,
+  realityStoneGlow: 0,
   skillsTransitionProgress: 0,
   skillsRevealProgress: 0,
   throneUserYaw: 0,
@@ -189,8 +193,8 @@ export const SCENE_CHAPTERS: Array<{
   },
   {
     stage: 8,
-    title: 'Scene 08 · MY SKILLS · 3D Thanos Throne & Galaxy',
-    subtitle: 'Reality warps into the 3D Cosmic Galaxy with Thanos hovering on his Space Throne.',
+    title: 'Scene 08 · MY SKILLS · 3D Deep-Space Galaxy',
+    subtitle: 'Reality warps into the 3D Cosmic Galaxy and orbiting asteroid belt.',
     scrollTargetRatio: 0.90,
   },
 ];
