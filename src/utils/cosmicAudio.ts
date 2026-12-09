@@ -576,6 +576,7 @@ class CosmicAudioEngine {
       7: 3320,
       8: 3680,
       9: 4040,
+      10: 4400,
     };
 
     const freq = stageBaseFreq[stage] || 1680;
@@ -858,6 +859,76 @@ class CosmicAudioEngine {
         this.playThunderStrike(false, 0.38, 0.72);
       }
     }, 480);
+  }
+
+  /**
+   * Plays a synthesized Thanos Snap / Blip dust disintegration sound
+   * (crisp finger snap transient + sub-bass thrum + swirling granular ash wind)
+   * when transitioning from MY PROJECTS to END SECTION.
+   */
+  public playBlipDisintegrationSound() {
+    if (this.isMuted) return;
+
+    const perfNow = performance.now();
+    if (perfNow - this.lastTransitionTime < 450) return;
+    this.lastTransitionTime = perfNow;
+
+    this.initContext();
+    if (!this.ctx || !this.masterGain) return;
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+
+    const now = this.ctx.currentTime;
+
+    // 1. Crisp Gauntlet Snap impact transient + deep sub-bass drop
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(145, now);
+    subOsc.frequency.exponentialRampToValueAtTime(34, now + 0.95);
+
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.linearRampToValueAtTime(Math.min(0.45, this.masterVolume * 0.5), now + 0.02);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+
+    subOsc.connect(subGain);
+    subGain.connect(this.masterGain);
+    subOsc.start(now);
+    subOsc.stop(now + 1.15);
+
+    // 2. Swirling granular dust/ash wind dissolve (~2.1s)
+    const windDur = 2.15;
+    const bufferSize = Math.floor(this.ctx.sampleRate * windDur);
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      // Slightly textured granular crackle + wind hiss
+      const grain = Math.random() > 0.92 ? (Math.random() * 2 - 1) * 1.4 : (Math.random() * 2 - 1) * 0.55;
+      data[i] = grain;
+    }
+
+    const noiseSrc = this.ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuffer;
+
+    const bandFilter = this.ctx.createBiquadFilter();
+    bandFilter.type = 'bandpass';
+    bandFilter.Q.setValueAtTime(1.8, now);
+    bandFilter.frequency.setValueAtTime(620, now);
+    bandFilter.frequency.exponentialRampToValueAtTime(1950, now + 0.75);
+    bandFilter.frequency.exponentialRampToValueAtTime(320, now + windDur);
+
+    const windGain = this.ctx.createGain();
+    windGain.gain.setValueAtTime(0.0001, now);
+    windGain.gain.linearRampToValueAtTime(Math.min(0.32, this.masterVolume * 0.36), now + 0.22);
+    windGain.gain.exponentialRampToValueAtTime(0.0001, now + windDur);
+
+    noiseSrc.connect(bandFilter);
+    bandFilter.connect(windGain);
+    windGain.connect(this.masterGain);
+    noiseSrc.start(now);
+    noiseSrc.stop(now + windDur);
   }
 }
 

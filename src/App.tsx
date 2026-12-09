@@ -224,6 +224,16 @@ export default function App() {
             My Projects
           </a>
           <a
+            href="#end-section"
+            onClick={(e) => {
+              e.preventDefault();
+              handleJumpToScene(10);
+            }}
+            className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+          >
+            End
+          </a>
+          <a
             href="#capabilities"
             onClick={(e) => {
               e.preventDefault();

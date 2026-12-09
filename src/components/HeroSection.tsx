@@ -23,7 +23,9 @@ import { IntroductionText } from './IntroductionText';
 import { AboutSectionOverlay } from './AboutSectionOverlay';
 import { SkillsSectionOverlay } from './SkillsSectionOverlay';
 import { ProjectsSectionOverlay } from './ProjectsSectionOverlay';
+import { EndSectionOverlay } from './EndSectionOverlay';
 import { cosmicAudio } from '../utils/cosmicAudio';
+import { getBlipMaskFrames } from '../utils/blipMaskFrames';
 
 interface HeroSectionProps {
   onExploreWork: () => void;
@@ -41,6 +43,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const revealCurtainRef = useRef<HTMLDivElement | null>(null);
   const narrativeReadoutRef = useRef<HTMLDivElement | null>(null);
   const bottomDockRef = useRef<HTMLDivElement | null>(null);
+  const scrollButtonRef = useRef<HTMLButtonElement | null>(null);
   const cinematicStateRef = useRef<CinematicState>({ ...INITIAL_CINEMATIC_STATE });
   const seekToProgressRef = useRef<((targetRatio: number) => void) | null>(null);
   const prevStageRef = useRef<SceneStage>(1);
@@ -133,6 +136,92 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Apply matching Blip/Snap binary granular ash disintegration to HUD buttons
+  useEffect(() => {
+    let rafId = 0;
+    const maskFrames = getBlipMaskFrames();
+    const maxFrame = Math.max(0, maskFrames.length - 1);
+
+    const clearEl = (el: HTMLElement | null) => {
+      if (!el) return;
+      el.style.maskImage = '';
+      el.style.webkitMaskImage = '';
+      el.style.maskSize = '';
+      el.style.webkitMaskSize = '';
+      el.style.maskRepeat = '';
+      el.style.webkitMaskRepeat = '';
+      el.style.filter = '';
+      el.style.transform = '';
+      el.style.opacity = '';
+      el.style.visibility = '';
+    };
+
+    const syncHudBlip = () => {
+      const state = cinematicStateRef.current;
+      const vanish = Math.max(0, Math.min(1, state.itemsVanishProgress || 0));
+      const endReveal = Math.max(0, Math.min(1, state.endRevealProgress || 0));
+
+      const els = [scrollButtonRef.current, bottomDockRef.current];
+      if (endReveal > 0.1) {
+        const comeBack = Math.min(1, (endReveal - 0.1) / 0.65);
+        els.forEach((el) => {
+          if (!el) return;
+          el.style.visibility = 'visible';
+          el.style.maskImage = '';
+          el.style.webkitMaskImage = '';
+          el.style.maskSize = '';
+          el.style.webkitMaskSize = '';
+          el.style.filter = '';
+          el.style.transform = '';
+          el.style.opacity = comeBack.toFixed(3);
+        });
+      } else if (vanish > 0.004) {
+        const localP = Math.max(0, Math.min(1, (vanish - 0.45) / 0.28));
+        if (localP <= 0.001) {
+          els.forEach(clearEl);
+        } else if (localP >= 0.99 || maxFrame === 0) {
+          els.forEach((el) => {
+            if (el) el.style.visibility = 'hidden';
+          });
+        } else {
+          const frameIdx = Math.min(
+            maxFrame,
+            Math.max(1, Math.round(localP * maxFrame))
+          );
+          const maskUrl = maskFrames[frameIdx];
+          const filterStr = `sepia(${(localP * 0.72).toFixed(2)}) contrast(${(
+            1 +
+            localP * 0.25
+          ).toFixed(2)})`;
+
+          els.forEach((el) => {
+            if (!el) return;
+            el.style.visibility = 'visible';
+            el.style.opacity = '1';
+            el.style.webkitMaskImage = maskUrl;
+            el.style.maskImage = maskUrl;
+            el.style.webkitMaskSize = '100% 100%';
+            el.style.maskSize = '100% 100%';
+            el.style.webkitMaskRepeat = 'no-repeat';
+            el.style.maskRepeat = 'no-repeat';
+            el.style.filter = filterStr;
+          });
+        }
+      } else {
+        els.forEach(clearEl);
+      }
+
+      rafId = requestAnimationFrame(syncHudBlip);
+    };
+
+    rafId = requestAnimationFrame(syncHudBlip);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearEl(scrollButtonRef.current);
+      clearEl(bottomDockRef.current);
+    };
   }, []);
 
   // 1.5-second GSAP cinematic entrance animation on initial mount
@@ -268,6 +357,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           onExploreWork={onExploreWork}
           onContactClick={onContactClick}
         />
+
+        {/* Screen 5: END SECTION — Painted Avengers Endgame Infinity Gauntlet Finale */}
+        <EndSectionOverlay
+          cinematicStateRef={cinematicStateRef}
+          overridesRef={overridesRef}
+          onSeekToProgress={seekToProgress}
+          onContactClick={onContactClick}
+        />
       </div>
 
       {/* Cinematic Entrance Reveal Vignette Curtain */}
@@ -296,9 +393,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
       {/* Compact Scroll Info Indicator on Bottom-Right alongside the Sound Indicator */}
       <button
+        ref={scrollButtonRef}
         type="button"
+        data-blip-item="true"
+        data-blip-role="button"
+        data-blip-delay="0.45"
         onClick={() => {
-          const nextStage = (activeStage < 9 ? activeStage + 1 : 1) as SceneStage;
+          const nextStage = (activeStage < 10 ? activeStage + 1 : 1) as SceneStage;
           jumpToScene(nextStage);
         }}
         title="Scroll with mouse wheel, touch, or arrow keys — or click to advance to the next 3D stage"
@@ -313,7 +414,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         <span className="text-xs font-mono text-[#e9d5ff] group-hover:text-white transition-colors tabular-nums">
           {scrollProgressPct === 0
             ? 'Scroll · 0%'
-            : `0${activeStage}/09 · ${scrollProgressPct}%`}
+            : `${String(activeStage).padStart(2, '0')}/10 · ${scrollProgressPct}%`}
         </span>
 
         {/* Animated Cascading Downward Chevrons */}
@@ -327,6 +428,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       >
         <button
           type="button"
+          data-blip-item="true"
+          data-blip-role="button"
+          data-blip-delay="0.45"
           onClick={() => setDockCollapsed((prev) => !prev)}
           className="pointer-events-auto px-3.5 py-1 text-[11px] font-mono text-[#d8b4fe] bg-[#0b0518]/95 hover:bg-[#170b2e] border border-b-0 border-white/15 rounded-t-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           title="Toggle Controls (Shortcut: H)"
@@ -465,6 +569,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   { stage: 7 as SceneStage, label: '07. About (Iron Man)' },
                   { stage: 8 as SceneStage, label: '08. My Skills' },
                   { stage: 9 as SceneStage, label: '09. My Projects' },
+                  { stage: 10 as SceneStage, label: '10. End' },
                 ].map((item) => {
                   const isActive = activeStage === item.stage;
                   return (

@@ -12,6 +12,8 @@ import { ThanosSkillsScene3DSystem } from './ThanosSkillsScene3D';
 import { RealityStoneTransitionPass } from './RealityStoneTransitionPass';
 import { ThorProjectsScene3DSystem } from './ThorProjectsScene3D';
 import { ThorThunderTransitionPass } from './ThorThunderTransitionPass';
+import { EndgameGauntletScene3DSystem } from './EndgameGauntletScene3D';
+import { EndgameTransitionPass } from './EndgameTransitionPass';
 import { cosmicAudio } from '../../utils/cosmicAudio';
 
 // Pre-allocated module-scope vectors & colors to avoid GC in the render loop
@@ -169,6 +171,15 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
     const thorProjectsScene3D = new ThorProjectsScene3DSystem(isSoftwareGl);
     projectsScene.add(thorProjectsScene3D.group);
 
+    // 4D. Dedicated Scene D for END SECTION (3D Endgame Infinity Gauntlet Wallpaper)
+    const endScene = new THREE.Scene();
+    endScene.background = new THREE.Color('#050505');
+    endScene.fog = new THREE.FogExp2('#050505', 0.012);
+    endScene.environment = envTexture;
+
+    const endgameGauntletScene3D = new EndgameGauntletScene3DSystem(isSoftwareGl);
+    endScene.add(endgameGauntletScene3D.group);
+
     // Dual-RenderTarget Reality Stone Post-Processing Pass (About -> My Skills)
     const pixelRatio = renderer.getPixelRatio();
     const realityTransitionPass = new RealityStoneTransitionPass(width, height, pixelRatio);
@@ -176,10 +187,14 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
     // Dual-RenderTarget Thor Thunder Sky-to-Land & Upward Reveal Pass (My Skills -> My Projects)
     const thorTransitionPass = new ThorThunderTransitionPass(width, height, pixelRatio);
 
+    // Dual-RenderTarget Golden Infinity Dust Pass (My Projects -> End Section)
+    const endgameTransitionPass = new EndgameTransitionPass(width, height, pixelRatio);
+
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
       renderer.compile(skillsScene, camera);
       renderer.compile(projectsScene, camera);
+      renderer.compile(endScene, camera);
     }
 
     // 5. Pointer Parallax, Interactive 3D Rock / Thanos Throne Dragging, & Responsive Resize
@@ -255,6 +270,7 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       renderer.setSize(w, h);
       realityTransitionPass.setSize(w, h, renderer.getPixelRatio());
       thorTransitionPass.setSize(w, h, renderer.getPixelRatio());
+      endgameTransitionPass.setSize(w, h, renderer.getPixelRatio());
     };
     window.addEventListener('resize', handleResize);
 
@@ -341,6 +357,14 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       const isTransitioningToProjects =
         projectsTransProgress > 0.001 && projectsTransProgress < 0.999;
 
+      const endTransProgress = THREE.MathUtils.clamp(
+        state.endTransitionProgress || 0,
+        0,
+        1
+      );
+      const isTransitioningToEnd =
+        endTransProgress > 0.001 && endTransProgress < 0.999;
+
       // Smoothly blend Scene A background tone (Hero -> About -> Warm Dusty Amber during Reality Stone wipe)
       _blendedBgColor
         .copy(_heroBgColor)
@@ -393,8 +417,19 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       }
 
       // Update Scene C (Screen 4: MY PROJECTS — 3D Thor Thunder & Storm Fjord Landscape) when visible
-      if (projectsTransProgress > 0.001) {
+      if (projectsTransProgress > 0.001 && endTransProgress < 0.999) {
         thorProjectsScene3D.update(
+          elapsed,
+          state,
+          overrides,
+          dampedPointerX,
+          dampedPointerY
+        );
+      }
+
+      // Update Scene D (Screen 5: END SECTION — 3D Endgame Infinity Gauntlet Wallpaper) when visible
+      if (endTransProgress > 0.001) {
+        endgameGauntletScene3D.update(
           elapsed,
           state,
           overrides,
@@ -409,7 +444,19 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       rimLightRight.intensity = 1.9 * state.rimLightIntensity;
 
       // Render active scene or post-processing transition pass
-      if (isTransitioningToProjects) {
+      if (isTransitioningToEnd) {
+        endgameTransitionPass.renderTransition(
+          renderer,
+          projectsScene,
+          endScene,
+          camera,
+          endTransProgress,
+          elapsed
+        );
+      } else if (endTransProgress >= 0.999) {
+        renderer.setRenderTarget(null);
+        renderer.render(endScene, camera);
+      } else if (isTransitioningToProjects) {
         thorTransitionPass.renderTransition(
           renderer,
           skillsScene,
@@ -466,8 +513,10 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       holoTransition3D.dispose();
       thanosSkillsScene3D.dispose();
       thorProjectsScene3D.dispose();
+      endgameGauntletScene3D.dispose();
       realityTransitionPass.dispose();
       thorTransitionPass.dispose();
+      endgameTransitionPass.dispose();
       envTexture.dispose();
       renderer.dispose();
     };

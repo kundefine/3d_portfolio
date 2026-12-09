@@ -14,6 +14,7 @@ const THREE_D_TEXTURE_URLS: string[] = [
   '/assets/aistudio/ironman_blue_neon_57f7be01.jpg',
   '/assets/aistudio/aircarft_6ac567d8.png',
   '/assets/aistudio/Gemini_Generated_Image_rnhzk3rnhzk3rnhz_0df0726a.jpeg',
+  '/assets/aistudio/wp6650243-avengers-endgame-thanos-wallpapers_04bf29a3.jpg',
 ];
 
 function preloadImageAsset(url: string): Promise<void> {

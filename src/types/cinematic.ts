@@ -1,9 +1,9 @@
-export type SceneStage = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type SceneStage = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export interface CinematicState {
   // Overall scroll progress 0 -> 1
   progress: number;
-  // Active scene number 1 -> 8
+  // Active scene number 1 -> 10
   sceneStage: SceneStage;
 
   // Camera & Character orientation / comfortable distance from screen
@@ -73,6 +73,11 @@ export interface CinematicState {
   // Screen 4 (MY PROJECTS Section) & Skills-to-Projects Thor Thunder Transition State
   projectsTransitionProgress: number; // 0 -> 0.5: Thor thunder strikes from sky into land; 0.5 -> 1.0: thunder surges upward
   projectsRevealProgress: number; // 0 -> 1: reveals MY PROJECTS section as the thunder moves upward
+
+  // Screen 5 (END SECTION) & Projects-to-End Vanishing Sequence
+  itemsVanishProgress: number; // 0 -> 1: Project cards & buttons vanish one-by-one/randomly into the sky
+  endTransitionProgress: number; // 0 -> 1: Storm sky transitions into Endgame Gauntlet after items vanish
+  endRevealProgress: number; // 0 -> 1: reveals END SECTION overlay
 }
 
 export interface DirectorOverrides {
@@ -147,6 +152,9 @@ export const INITIAL_CINEMATIC_STATE: CinematicState = {
   activeSkillStoneIndex: -1,
   projectsTransitionProgress: 0,
   projectsRevealProgress: 0,
+  itemsVanishProgress: 0,
+  endTransitionProgress: 0,
+  endRevealProgress: 0,
 };
 
 export const SCENE_CHAPTERS: Array<{
@@ -207,6 +215,12 @@ export const SCENE_CHAPTERS: Array<{
     stage: 9,
     title: 'Scene 09 · MY PROJECTS · Animated Storm & Thor Thunder',
     subtitle: 'Thunderbolts strike from the storm clouds onto the mountain ridges and fjord.',
-    scrollTargetRatio: 0.94,
+    scrollTargetRatio: 0.915,
+  },
+  {
+    stage: 10,
+    title: 'Scene 10 · End Section · Infinity Gauntlet Finale',
+    subtitle: 'Painted Avengers Endgame Infinity Gauntlet monument and portfolio closing.',
+    scrollTargetRatio: 0.99,
   },
 ];

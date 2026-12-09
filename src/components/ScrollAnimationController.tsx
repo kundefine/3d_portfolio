@@ -32,6 +32,7 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     let wasInAboutZone = false;
     let wasInSkillsZone = false;
     let wasInProjectsZone = false;
+    let wasInEndZone = false;
 
     const computeStageFromProgress = (p: number): SceneStage => {
       if (p < 0.08) return 1;
@@ -42,7 +43,8 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
       if (p < 0.45) return 6;
       if (p < 0.67) return 7;
       if (p < 0.86) return 8;
-      return 9;
+      if (p < 0.968) return 9;
+      return 10;
     };
 
     // Paused 100-unit master GSAP timeline driven by virtual wheel/touch progress
@@ -83,6 +85,11 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
         aboutChapterProgress: 0.0,
         skillsTransitionProgress: 0.0,
         skillsRevealProgress: 0.0,
+        projectsTransitionProgress: 0.0,
+        projectsRevealProgress: 0.0,
+        itemsVanishProgress: 0.0,
+        endTransitionProgress: 0.0,
+        endRevealProgress: 0.0,
       },
       {
         galactusYaw: 0.0, // Head smoothly turns to face directly forward
@@ -335,7 +342,7 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     );
 
     // =========================================================================
-    // STAGE 9 (91 -> 100): Screen 4 — MY PROJECTS Section (3D Thor Thunder Fjord & Projects)
+    // STAGE 9 (91 -> 93.2): Screen 4 — MY PROJECTS Section (3D Thor Thunder Fjord & Projects)
     // =========================================================================
     tl.to(
       state,
@@ -343,10 +350,70 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
         cameraZ: 9.4,
         cameraLookX: 0.0,
         cameraLookY: 0.04,
-        duration: 9,
+        duration: 2.2,
         ease: 'none',
       },
       91
+    );
+
+    // =========================================================================
+    // TRANSITION 4 PHASE A (93.2 -> 97.2): Project Items & Buttons Vanish Into Sky
+    // Each project item & button breaks apart one-by-one / randomly into swirling
+    // brown dust rising up into the storm sky until the sky is clear.
+    // =========================================================================
+    tl.to(
+      state,
+      {
+        itemsVanishProgress: 1.0,
+        cameraZ: 9.3,
+        cameraY: 0.02,
+        duration: 4.0,
+        ease: 'none',
+      },
+      93.2
+    );
+
+    // =========================================================================
+    // TRANSITION 4 PHASE B (97.0 -> 99.0): Storm Sky -> END SECTION (Scene D)
+    // Only after project items have vanished into the sky does the Endgame Gauntlet appear.
+    // =========================================================================
+    tl.to(
+      state,
+      {
+        endTransitionProgress: 1.0,
+        cameraZ: 9.15,
+        cameraY: 0.0,
+        cameraLookX: 0.0,
+        cameraLookY: 0.0,
+        duration: 2.0,
+        ease: 'none',
+      },
+      97.0
+    );
+
+    tl.to(
+      state,
+      {
+        endRevealProgress: 1.0,
+        duration: 1.5,
+        ease: 'power2.out',
+      },
+      98.2
+    );
+
+    // =========================================================================
+    // STAGE 10 (99.0 -> 100): Screen 5 — END SECTION (3D Endgame Infinity Gauntlet)
+    // =========================================================================
+    tl.to(
+      state,
+      {
+        cameraZ: 9.0,
+        cameraLookX: 0.0,
+        cameraLookY: 0.0,
+        duration: 1.0,
+        ease: 'none',
+      },
+      99.0
     );
 
     // Virtual scroll state (0.0 -> 1.0)
@@ -376,11 +443,14 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
 
         if (scrollableOverlay) {
           const isInsideProjects = Boolean(scrollableOverlay.closest('#projects'));
-          const projectsReady = (state.projectsRevealProgress || 0) >= 0.99;
+          const projectsReady =
+            (state.projectsRevealProgress || 0) >= 0.99 &&
+            (state.itemsVanishProgress || 0) < 0.02;
 
           if (!isInsideProjects || projectsReady) {
-            // If hovering over the horizontal projects strip and scrolling UP from the very start,
-            // fall through so the user can smoothly scroll back to My Skills
+            // If hovering over the horizontal projects strip and scrolling UP from the very start
+            // (to return to My Skills) or scrolling DOWN past the last card (to enter End Section),
+            // fall through to the master virtual scroll.
             const isHorizontalRow =
               scrollableOverlay.scrollWidth > scrollableOverlay.clientWidth + 2 &&
               scrollableOverlay.scrollHeight <= scrollableOverlay.clientHeight + 2;
@@ -391,7 +461,14 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
               e.deltaY < 0 &&
               Math.abs(e.deltaY) >= Math.abs(e.deltaX);
 
-            if (!atLeftEdgeScrollingUp) {
+            const atRightEdgeScrollingDown =
+              isHorizontalRow &&
+              scrollableOverlay.scrollLeft + scrollableOverlay.clientWidth >=
+                scrollableOverlay.scrollWidth - 2 &&
+              e.deltaY > 0 &&
+              Math.abs(e.deltaY) >= Math.abs(e.deltaX);
+
+            if (!atLeftEdgeScrollingUp && !atRightEdgeScrollingDown) {
               return;
             }
           }
@@ -521,6 +598,15 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
       } else if (wasInProjectsZone && smoothedProgress <= 0.902) {
         wasInProjectsZone = false;
         cosmicAudio.playThorThunderTransitionSound();
+      }
+
+      // Play Blip/Snap ash disintegration sound synchronized with Transition 4 Phase A (0.932 -> 0.972)
+      if (!wasInEndZone && smoothedProgress >= 0.934) {
+        wasInEndZone = true;
+        cosmicAudio.playBlipDisintegrationSound();
+      } else if (wasInEndZone && smoothedProgress <= 0.968) {
+        wasInEndZone = false;
+        cosmicAudio.playBlipDisintegrationSound();
       }
 
       // Scrub the GSAP master timeline to smoothedProgress
