@@ -30,6 +30,8 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     let lastReportedStage: SceneStage = 1;
     let lastReportedPct = -1;
     let wasInAboutZone = false;
+    let wasInSkillsZone = false;
+    let wasInProjectsZone = false;
 
     const computeStageFromProgress = (p: number): SceneStage => {
       if (p < 0.08) return 1;
@@ -38,8 +40,9 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
       if (p < 0.33) return 4;
       if (p < 0.40) return 5;
       if (p < 0.45) return 6;
-      if (p < 0.78) return 7;
-      return 8;
+      if (p < 0.67) return 7;
+      if (p < 0.86) return 8;
+      return 9;
     };
 
     // Paused 100-unit master GSAP timeline driven by virtual wheel/touch progress
@@ -229,7 +232,7 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     );
 
     // =========================================================================
-    // STAGE 7 (51 -> 74): Screen 2 — About Section 3D Iron Man Blue Neon Hologram
+    // STAGE 7 (51 -> 63): Screen 2 — About Section 3D Iron Man Blue Neon Hologram
     // =========================================================================
     tl.to(
       state,
@@ -237,14 +240,26 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
         aboutChapterProgress: 2.0,
         cameraZ: 9.85,
         cameraLookX: 0.22,
-        duration: 23,
+        duration: 12,
         ease: 'none',
       },
       51
     );
 
+    // Pre-transition: Iron Man's 3D Holographic Arm raises & Reality Stone glows crimson
+    tl.to(
+      state,
+      {
+        ironManHandRaise: 1.0,
+        realityStoneGlow: 1.0,
+        duration: 4.5,
+        ease: 'power2.inOut',
+      },
+      59.5
+    );
+
     // =========================================================================
-    // TRANSITION 2 (73 -> 85): About (Scene A) -> MY SKILLS (Scene B)
+    // TRANSITION 2 (63 -> 71): About (Scene A) -> MY SKILLS (Scene B)
     // Driven by the Dual-RenderTarget Reality Stone Procedural GLSL Wipe Shader!
     // =========================================================================
     tl.to(
@@ -257,10 +272,10 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
         cameraLookX: 0.0,
         cameraLookY: 0.04,
         particleWarpSpeed: 1.45,
-        duration: 12,
+        duration: 8,
         ease: 'none',
       },
-      73
+      63
     );
 
     tl.to(
@@ -271,11 +286,11 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
         duration: 1.5,
         ease: 'power2.out',
       },
-      84.5
+      70.5
     );
 
     // =========================================================================
-    // STAGE 8 (82 -> 100): Screen 3 — MY SKILLS Section (3D Galaxy + 3D Hovering Thanos Throne)
+    // STAGE 8 (71 -> 81): Screen 3 — MY SKILLS Section (3D Galaxy, 3D Aircraft & 3D Skill Ring)
     // =========================================================================
     tl.to(
       state,
@@ -283,10 +298,55 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
         cameraZ: 9.65,
         cameraLookX: 0.0,
         cameraLookY: 0.05,
-        duration: 18,
+        duration: 10,
         ease: 'none',
       },
-      82
+      71
+    );
+
+    // =========================================================================
+    // TRANSITION 3 (81 -> 91): MY SKILLS (Scene B) -> MY PROJECTS (Scene C)
+    // Phase 1 (81 -> 86): Thor Thunder strikes down from the sky into the land
+    // Phase 2 (86 -> 91): Thor Thunder surges UPWARD from the land to reveal MY PROJECTS
+    // =========================================================================
+    tl.to(
+      state,
+      {
+        projectsTransitionProgress: 0.5,
+        cameraZ: 9.85,
+        cameraY: 0.08,
+        duration: 5,
+        ease: 'none',
+      },
+      81
+    );
+
+    tl.to(
+      state,
+      {
+        projectsTransitionProgress: 1.0,
+        projectsRevealProgress: 1.0,
+        cameraZ: 9.55,
+        cameraY: 0.04,
+        duration: 5,
+        ease: 'none',
+      },
+      86
+    );
+
+    // =========================================================================
+    // STAGE 9 (91 -> 100): Screen 4 — MY PROJECTS Section (3D Thor Thunder Fjord & Projects)
+    // =========================================================================
+    tl.to(
+      state,
+      {
+        cameraZ: 9.4,
+        cameraLookX: 0.0,
+        cameraLookY: 0.04,
+        duration: 9,
+        ease: 'none',
+      },
+      91
     );
 
     // Virtual scroll state (0.0 -> 1.0)
@@ -305,11 +365,33 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     };
 
     const handleWheel = (e: WheelEvent) => {
-      if (
-        e.target instanceof Element &&
-        e.target.closest('[data-scrollable-overlay="true"]')
-      ) {
-        return;
+      if (e.target instanceof Element) {
+        const scrollableOverlay = e.target.closest(
+          '[data-scrollable-overlay="true"]'
+        ) as HTMLElement | null;
+
+        if (scrollableOverlay) {
+          const isInsideProjects = Boolean(scrollableOverlay.closest('#projects'));
+          const projectsReady = (state.projectsRevealProgress || 0) >= 0.99;
+
+          if (!isInsideProjects || projectsReady) {
+            // If hovering over the horizontal projects strip and scrolling UP from the very start,
+            // fall through so the user can smoothly scroll back to My Skills
+            const isHorizontalRow =
+              scrollableOverlay.scrollWidth > scrollableOverlay.clientWidth + 2 &&
+              scrollableOverlay.scrollHeight <= scrollableOverlay.clientHeight + 2;
+
+            const atLeftEdgeScrollingUp =
+              isHorizontalRow &&
+              scrollableOverlay.scrollLeft <= 1 &&
+              e.deltaY < 0 &&
+              Math.abs(e.deltaY) >= Math.abs(e.deltaX);
+
+            if (!atLeftEdgeScrollingUp) {
+              return;
+            }
+          }
+        }
       }
       e.preventDefault();
       // Normalize wheel delta across mouse wheels and trackpads
@@ -329,11 +411,16 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-      if (
-        e.target instanceof Element &&
-        e.target.closest('[data-scrollable-overlay="true"]')
-      ) {
-        return;
+      if (e.target instanceof Element) {
+        const scrollableOverlay = e.target.closest(
+          '[data-scrollable-overlay="true"]'
+        );
+        if (scrollableOverlay) {
+          const isInsideProjects = Boolean(scrollableOverlay.closest('#projects'));
+          if (!isInsideProjects || (state.projectsRevealProgress || 0) >= 0.99) {
+            return;
+          }
+        }
       }
       if (e.touches.length === 0) return;
       const currentY = e.touches[0].clientY;
@@ -404,6 +491,26 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
       } else if (wasInAboutZone && smoothedProgress <= 0.495) {
         wasInAboutZone = false;
         cosmicAudio.playHomeTransitionSound();
+      }
+
+      // Play the exact same transition sound (/assets/aistudio/home-transition_8ecda214.wav)
+      // synchronized with Transition 2 (0.63 -> 0.71) between Screen 2 (About) and Screen 3 (MY SKILLS):
+      if (!wasInSkillsZone && smoothedProgress >= 0.632) {
+        wasInSkillsZone = true;
+        cosmicAudio.playHomeTransitionSound();
+      } else if (wasInSkillsZone && smoothedProgress <= 0.702) {
+        wasInSkillsZone = false;
+        cosmicAudio.playHomeTransitionSound();
+      }
+
+      // Play Thor Thunder transition sound synchronized with Transition 3 (0.81 -> 0.91)
+      // between Screen 3 (MY SKILLS) and Screen 4 (MY PROJECTS):
+      if (!wasInProjectsZone && smoothedProgress >= 0.812) {
+        wasInProjectsZone = true;
+        cosmicAudio.playThorThunderTransitionSound();
+      } else if (wasInProjectsZone && smoothedProgress <= 0.902) {
+        wasInProjectsZone = false;
+        cosmicAudio.playThorThunderTransitionSound();
       }
 
       // Scrub the GSAP master timeline to smoothedProgress

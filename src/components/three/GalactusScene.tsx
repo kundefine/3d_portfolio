@@ -10,6 +10,8 @@ import { AboutCrystalRocksSystem } from './AboutCrystalRocks';
 import { HolographicTransition3DSystem } from './HolographicTransition3D';
 import { ThanosSkillsScene3DSystem } from './ThanosSkillsScene3D';
 import { RealityStoneTransitionPass } from './RealityStoneTransitionPass';
+import { ThorProjectsScene3DSystem } from './ThorProjectsScene3D';
+import { ThorThunderTransitionPass } from './ThorThunderTransitionPass';
 import { cosmicAudio } from '../../utils/cosmicAudio';
 
 // Pre-allocated module-scope vectors & colors to avoid GC in the render loop
@@ -158,13 +160,26 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
     const thanosSkillsScene3D = new ThanosSkillsScene3DSystem(isSoftwareGl);
     skillsScene.add(thanosSkillsScene3D.group);
 
-    // Dual-RenderTarget Reality Stone Post-Processing Pass (tSceneA -> tSceneB)
+    // 4C. Dedicated Scene C for MY PROJECTS (3D Thor Thunder & Storm Fjord Landscape)
+    const projectsScene = new THREE.Scene();
+    projectsScene.background = new THREE.Color('#040812');
+    projectsScene.fog = new THREE.FogExp2('#040812', 0.015);
+    projectsScene.environment = envTexture;
+
+    const thorProjectsScene3D = new ThorProjectsScene3DSystem(isSoftwareGl);
+    projectsScene.add(thorProjectsScene3D.group);
+
+    // Dual-RenderTarget Reality Stone Post-Processing Pass (About -> My Skills)
     const pixelRatio = renderer.getPixelRatio();
     const realityTransitionPass = new RealityStoneTransitionPass(width, height, pixelRatio);
+
+    // Dual-RenderTarget Thor Thunder Sky-to-Land & Upward Reveal Pass (My Skills -> My Projects)
+    const thorTransitionPass = new ThorThunderTransitionPass(width, height, pixelRatio);
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
       renderer.compile(skillsScene, camera);
+      renderer.compile(projectsScene, camera);
     }
 
     // 5. Pointer Parallax, Interactive 3D Rock / Thanos Throne Dragging, & Responsive Resize
@@ -239,6 +254,7 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       realityTransitionPass.setSize(w, h, renderer.getPixelRatio());
+      thorTransitionPass.setSize(w, h, renderer.getPixelRatio());
     };
     window.addEventListener('resize', handleResize);
 
@@ -317,6 +333,14 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       const wipeProgress = THREE.MathUtils.clamp(state.skillsRevealProgress || 0, 0, 1);
       const isTransitioningToSkills = wipeProgress > 0.001 && wipeProgress < 0.999;
 
+      const projectsTransProgress = THREE.MathUtils.clamp(
+        state.projectsTransitionProgress || 0,
+        0,
+        1
+      );
+      const isTransitioningToProjects =
+        projectsTransProgress > 0.001 && projectsTransProgress < 0.999;
+
       // Smoothly blend Scene A background tone (Hero -> About -> Warm Dusty Amber during Reality Stone wipe)
       _blendedBgColor
         .copy(_heroBgColor)
@@ -327,7 +351,7 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       fog.density = THREE.MathUtils.lerp(0.042, 0.024, state.aboutRevealProgress);
 
       // Update Scene A (Screen 1: Galactus + Screen 2: About 3D Iron Man Hologram) when visible
-      if (wipeProgress < 0.999) {
+      if (wipeProgress < 0.999 && projectsTransProgress < 0.001) {
         galactusRig.update(elapsed, state, overrides, dampedPointerX, dampedPointerY);
 
         const effectiveDepth = state.depthRelief * overrides.reliefMultiplier;
@@ -356,8 +380,8 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
         cosmicParticles.update(elapsed, state, overrides);
       }
 
-      // Update Scene B (Screen 3: MY SKILLS — 3D Thanos Chair Throne & 3D Background Galaxy) when visible
-      if (wipeProgress > 0.001) {
+      // Update Scene B (Screen 3: MY SKILLS — 3D Space Aircraft, 3D Skill Ring & 3D Galaxy) when visible
+      if (wipeProgress > 0.001 && projectsTransProgress < 0.999) {
         thanosSkillsScene3D.update(
           elapsed,
           state,
@@ -368,13 +392,36 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
         );
       }
 
+      // Update Scene C (Screen 4: MY PROJECTS — 3D Thor Thunder & Storm Fjord Landscape) when visible
+      if (projectsTransProgress > 0.001) {
+        thorProjectsScene3D.update(
+          elapsed,
+          state,
+          overrides,
+          dampedPointerX,
+          dampedPointerY
+        );
+      }
+
       cosmicAudio.updateFromCinematicState(state);
 
       rimLightLeft.intensity = 2.0 * state.rimLightIntensity;
       rimLightRight.intensity = 1.9 * state.rimLightIntensity;
 
-      // Render via Dual-RenderTarget Reality Stone Post-Processing Wipe when transitioning
-      if (isTransitioningToSkills) {
+      // Render active scene or post-processing transition pass
+      if (isTransitioningToProjects) {
+        thorTransitionPass.renderTransition(
+          renderer,
+          skillsScene,
+          projectsScene,
+          camera,
+          projectsTransProgress,
+          elapsed
+        );
+      } else if (projectsTransProgress >= 0.999) {
+        renderer.setRenderTarget(null);
+        renderer.render(projectsScene, camera);
+      } else if (isTransitioningToSkills) {
         realityTransitionPass.renderTransition(
           renderer,
           scene,
@@ -418,7 +465,9 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       aboutCrystalRocks.dispose();
       holoTransition3D.dispose();
       thanosSkillsScene3D.dispose();
+      thorProjectsScene3D.dispose();
       realityTransitionPass.dispose();
+      thorTransitionPass.dispose();
       envTexture.dispose();
       renderer.dispose();
     };

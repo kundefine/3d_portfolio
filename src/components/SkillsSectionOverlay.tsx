@@ -102,13 +102,25 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
     const syncFrom3DState = () => {
       const state = cinematicStateRef.current;
       const reveal = Math.max(0, Math.min(1, state.skillsRevealProgress || 0));
+      const projectsReveal = Math.max(
+        0,
+        Math.min(1, state.projectsRevealProgress || 0)
+      );
+      const effectiveOpacity = reveal * (1.0 - projectsReveal);
 
       if (rootRef.current) {
-        const isVisible = reveal > 0.02;
+        const isVisible = effectiveOpacity > 0.02;
         rootRef.current.style.visibility = isVisible ? 'visible' : 'hidden';
-        rootRef.current.style.opacity = reveal.toFixed(3);
+        rootRef.current.style.opacity = effectiveOpacity.toFixed(3);
 
-        if (reveal > 0.01 && reveal < 0.99) {
+        if (projectsReveal > 0.01 && projectsReveal < 0.99) {
+          // Dissolve #skills from the bottom UPWARD as the Thor Thunder surges upward
+          const bottomClipPct = Math.min(
+            100,
+            Math.max(0, projectsReveal * 108)
+          );
+          rootRef.current.style.clipPath = `inset(0px 0px ${bottomClipPct.toFixed(1)}% 0px)`;
+        } else if (reveal > 0.01 && reveal < 0.99) {
           const rightClipPct = Math.min(
             100,
             Math.max(0, (1.0 - reveal * 1.15) * 100)
@@ -187,7 +199,7 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
     if (replayTweenRef.current) {
       replayTweenRef.current.kill();
     }
-    cosmicAudio.playSlideTransitionSound(1);
+    cosmicAudio.playHomeTransitionSound();
 
     const state = cinematicStateRef.current;
     state.aboutRevealProgress = 1.0;

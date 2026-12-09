@@ -45,3 +45,38 @@
   width: 0;
   height: 0;
 }
+
+@keyframes neon-border-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.neon-border-mask {
+  padding: 1.5px;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.neon-border-spinner {
+  animation: neon-border-spin 3.8s linear infinite;
+  will-change: transform;
+}
+
+.group:hover .neon-border-spinner,
+.neon-border-active .neon-border-spinner {
+  animation-duration: 1.9s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neon-border-spinner {
+    animation: none;
+  }
+}
+

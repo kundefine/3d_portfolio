@@ -212,14 +212,14 @@ export default function App() {
             My Skills
           </a>
           <a
-            href="#works"
+            href="#projects"
             onClick={(e) => {
               e.preventDefault();
-              openSectionInOverlay('works');
+              handleJumpToScene(9);
             }}
             className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
           >
-            Selected Works
+            My Projects
           </a>
           <a
             href="#capabilities"

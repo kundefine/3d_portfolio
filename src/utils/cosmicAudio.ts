@@ -6,6 +6,8 @@ export const AMBIENT_LOOP_SOUND_PATH =
   '/assets/aistudio/ambient-loop_de3c97a4.wav';
 export const HOME_TRANSITION_SOUND_PATH =
   '/assets/aistudio/home-transition_8ecda214.wav';
+export const THUNDER_SOUND_PATH =
+  '/assets/aistudio/universfield-loud-thunder-192165_24da8f85.mp3';
 
 // Sustain window in laser-beam-sound_b3d8c3ea.mp4 (2.763s total):
 // Plays from 0.000s through 2.680s as a single continuous track; if the user takes longer than 2.68s
@@ -41,12 +43,19 @@ class CosmicAudioEngine {
   // Fallback HTMLAudioElement while AudioBuffer is decoding
   private fallbackLaserAudio: HTMLAudioElement | null = null;
 
+  // Thunder sound effect (/assets/aistudio/universfield-loud-thunder-192165_24da8f85.mp3)
+  private thunderAudioBuffer: AudioBuffer | null = null;
+  private thunderBufferLoading = false;
+  private activeThunderSources = new Set<AudioBufferSourceNode>();
+  private fallbackThunderAudio: HTMLAudioElement | null = null;
+
   private isMuted = true; // Starts muted by default
   private masterVolume = 0.8;
   private isInitialized = false;
   private lastHoverTime = 0;
   private lastStageChimeTime = 0;
   private lastTransitionTime = 0;
+  private lastThunderTime = 0;
   private prevIntroProgress = 0;
   private listeners = new Set<AudioListenerCallback>();
 
@@ -66,6 +75,11 @@ class CosmicAudioEngine {
       this.fallbackTransitionAudio.loop = false;
       this.fallbackTransitionAudio.preload = 'auto';
       this.fallbackTransitionAudio.volume = 0;
+
+      this.fallbackThunderAudio = new Audio(THUNDER_SOUND_PATH);
+      this.fallbackThunderAudio.loop = false;
+      this.fallbackThunderAudio.preload = 'auto';
+      this.fallbackThunderAudio.volume = 0;
     }
   }
 
@@ -148,6 +162,21 @@ class CosmicAudioEngine {
           this.transitionBufferLoading = false;
         });
     }
+
+    // Fetch and decode universfield-loud-thunder-192165_24da8f85.mp3
+    if (this.ctx && !this.thunderAudioBuffer && !this.thunderBufferLoading) {
+      this.thunderBufferLoading = true;
+      fetch(THUNDER_SOUND_PATH)
+        .then((res) => res.arrayBuffer())
+        .then((arrayBuf) => this.ctx!.decodeAudioData(arrayBuf))
+        .then((decoded) => {
+          this.thunderAudioBuffer = decoded;
+          this.thunderBufferLoading = false;
+        })
+        .catch(() => {
+          this.thunderBufferLoading = false;
+        });
+    }
   }
 
   /**
@@ -187,8 +216,26 @@ class CosmicAudioEngine {
         this.ambientAudio.pause();
       }
       this.stopLaserBeamSingleStream(true);
+      this.stopActiveThunderSounds();
     }
     this.notify();
+  }
+
+  private stopActiveThunderSounds() {
+    this.activeThunderSources.forEach((source) => {
+      try {
+        source.stop();
+        source.disconnect();
+      } catch {
+        // Ignore if already stopped
+      }
+    });
+    this.activeThunderSources.clear();
+
+    if (this.fallbackThunderAudio && !this.fallbackThunderAudio.paused) {
+      this.fallbackThunderAudio.pause();
+      this.fallbackThunderAudio.currentTime = 0;
+    }
   }
 
   public setMasterVolume(volume: number) {
@@ -438,6 +485,7 @@ class CosmicAudioEngine {
       6: 2940,
       7: 3320,
       8: 3680,
+      9: 4040,
     };
 
     const freq = stageBaseFreq[stage] || 1680;
@@ -616,6 +664,110 @@ class CosmicAudioEngine {
     chimeGain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.25);
+  }
+
+  /**
+   * Plays /assets/aistudio/universfield-loud-thunder-192165_24da8f85.mp3 synchronized
+   * with animated lightning strikes in ThorProjectsScene3D.
+   */
+  public playThunderStrike(
+    isMajor = true,
+    stereoPan = 0,
+    gainScale = 1.0
+  ) {
+    if (this.isMuted) return;
+
+    const perfNow = performance.now();
+    // Space out thunder MP3 triggers so bolts don't stack into clipping
+    if (perfNow - this.lastThunderTime < (isMajor ? 950 : 1450)) return;
+    this.lastThunderTime = perfNow;
+
+    this.initContext();
+
+    if (this.ctx && this.thunderAudioBuffer && this.masterGain) {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+
+      // Limit simultaneous thunder layers to keep headroom clean
+      if (this.activeThunderSources.size >= 2) {
+        const oldest = this.activeThunderSources.values().next().value;
+        if (oldest) {
+          try {
+            oldest.stop();
+            oldest.disconnect();
+          } catch {
+            // Ignore
+          }
+          this.activeThunderSources.delete(oldest);
+        }
+      }
+
+      const now = this.ctx.currentTime;
+      const source = this.ctx.createBufferSource();
+      source.buffer = this.thunderAudioBuffer;
+      // Subtle playback-rate variation so repeated strikes feel organic
+      source.playbackRate.setValueAtTime(
+        isMajor ? 0.96 + Math.random() * 0.08 : 1.08 + Math.random() * 0.1,
+        now
+      );
+
+      const gain = this.ctx.createGain();
+      const targetVol = Math.min(
+        1,
+        this.masterVolume * (isMajor ? 0.92 : 0.48) * gainScale
+      );
+      gain.gain.setValueAtTime(Math.max(0.0001, targetVol), now);
+
+      let targetNode: AudioNode = this.masterGain;
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, stereoPan)), now);
+        panner.connect(this.masterGain);
+        targetNode = panner;
+      }
+
+      source.connect(gain);
+      gain.connect(targetNode);
+
+      source.onended = () => {
+        this.activeThunderSources.delete(source);
+        try {
+          source.disconnect();
+        } catch {
+          // Ignore
+        }
+      };
+
+      this.activeThunderSources.add(source);
+      source.start(now, 0);
+    } else if (this.fallbackThunderAudio) {
+      this.fallbackThunderAudio.currentTime = 0;
+      this.fallbackThunderAudio.volume = Math.min(
+        1,
+        this.masterVolume * (isMajor ? 0.92 : 0.48) * gainScale
+      );
+      this.fallbackThunderAudio.play().catch(() => {});
+    }
+  }
+
+  /**
+   * Plays /assets/aistudio/universfield-loud-thunder-192165_24da8f85.mp3 synchronized with
+   * the 2-phase Thor Thunder transition from MY SKILLS to MY PROJECTS.
+   */
+  public playThorThunderTransitionSound() {
+    if (this.isMuted) return;
+
+    this.lastThunderTime = 0;
+    this.playThunderStrike(true, -0.25, 1.0);
+
+    // Optional subtle secondary echo strike slightly right ~0.48s later for Phase 2 upward surge
+    window.setTimeout(() => {
+      if (!this.isMuted && this.thunderAudioBuffer) {
+        this.lastThunderTime = 0;
+        this.playThunderStrike(false, 0.38, 0.72);
+      }
+    }, 480);
   }
 }
 

@@ -1,4 +1,4 @@
-export type SceneStage = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type SceneStage = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 export interface CinematicState {
   // Overall scroll progress 0 -> 1
@@ -66,9 +66,13 @@ export interface CinematicState {
   realityStoneGlow: number; // 0 = dormant, 1 = Reality Stone in Iron Man's hand glows blazing crimson red
   skillsTransitionProgress: number; // 0 -> 1 crimson Reality Stone wipe between About and Skills
   skillsRevealProgress: number; // 0 = hidden, 1 = 3D Galaxy + 3D Hovering Thanos Throne fully active
-  throneUserYaw: number; // Interactive drag/slider yaw for Thanos's 3D Chair Throne
-  throneUserPitch: number; // Interactive drag/slider pitch for Thanos's 3D Chair Throne
-  activeSkillStoneIndex: number; // -1 = all stones, 0..5 = active Infinity Stone skill domain
+  throneUserYaw: number; // Interactive drag/slider yaw for 3D Space Aircraft
+  throneUserPitch: number; // Interactive drag/slider pitch for 3D Space Aircraft
+  activeSkillStoneIndex: number; // -1 = all skills, 0..N = active skill domain
+
+  // Screen 4 (MY PROJECTS Section) & Skills-to-Projects Thor Thunder Transition State
+  projectsTransitionProgress: number; // 0 -> 0.5: Thor thunder strikes from sky into land; 0.5 -> 1.0: thunder surges upward
+  projectsRevealProgress: number; // 0 -> 1: reveals MY PROJECTS section as the thunder moves upward
 }
 
 export interface DirectorOverrides {
@@ -141,6 +145,8 @@ export const INITIAL_CINEMATIC_STATE: CinematicState = {
   throneUserYaw: 0,
   throneUserPitch: 0,
   activeSkillStoneIndex: -1,
+  projectsTransitionProgress: 0,
+  projectsRevealProgress: 0,
 };
 
 export const SCENE_CHAPTERS: Array<{
@@ -189,12 +195,18 @@ export const SCENE_CHAPTERS: Array<{
     stage: 7,
     title: 'Scene 07 · About Section · 3D Iron Man Blue Neon',
     subtitle: 'Galactus dissolves into deep space as the 3D Iron Man Blue Neon Hologram emerges.',
-    scrollTargetRatio: 0.56,
+    scrollTargetRatio: 0.48,
   },
   {
     stage: 8,
-    title: 'Scene 08 · MY SKILLS · 3D Deep-Space Galaxy',
-    subtitle: 'Reality warps into the 3D Cosmic Galaxy and orbiting asteroid belt.',
-    scrollTargetRatio: 0.90,
+    title: 'Scene 08 · MY SKILLS · 3D Deep-Space Galaxy & Aircraft',
+    subtitle: 'Reality warps into the 3D Cosmic Galaxy, 3D Space Aircraft, and 3D Skill Ring.',
+    scrollTargetRatio: 0.72,
+  },
+  {
+    stage: 9,
+    title: 'Scene 09 · MY PROJECTS · Animated Storm & Thor Thunder',
+    subtitle: 'Thunderbolts strike from the storm clouds onto the mountain ridges and fjord.',
+    scrollTargetRatio: 0.94,
   },
 ];
