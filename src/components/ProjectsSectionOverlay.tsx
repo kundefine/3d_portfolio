@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import gsap from 'gsap';
 import {
-  ArrowLeft,
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
@@ -92,7 +90,6 @@ function dispatchStormStrike(boltIndex: number) {
  */
 export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
   cinematicStateRef,
-  onSeekToProgress,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -101,7 +98,6 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
     delay: number;
     isOffscreen: boolean;
   }> | null>(null);
-  const replayTweenRef = useRef<gsap.core.Tween | null>(null);
 
   const [domainFilter, setDomainFilter] = useState<ProjectDomainFilter>('all');
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
@@ -295,9 +291,6 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
       resetBlipStyles();
-      if (replayTweenRef.current) {
-        replayTweenRef.current.kill();
-      }
     };
   }, [cinematicStateRef]);
 
@@ -353,33 +346,6 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [cinematicStateRef, lightboxProject]);
-
-  const handleReplayThorThunder = () => {
-    if (replayTweenRef.current) {
-      replayTweenRef.current.kill();
-    }
-    cosmicAudio.playThorThunderTransitionSound();
-
-    const state = cinematicStateRef.current;
-    state.skillsRevealProgress = 1.0;
-    state.projectsTransitionProgress = 0.0;
-    state.projectsRevealProgress = 0.0;
-
-    const tl = gsap.timeline();
-    tl.to(state, {
-      projectsTransitionProgress: 0.5,
-      duration: 1.25,
-      ease: 'power2.in',
-    });
-    tl.to(state, {
-      projectsTransitionProgress: 1.0,
-      projectsRevealProgress: 1.0,
-      duration: 1.45,
-      ease: 'power2.out',
-    });
-
-    replayTweenRef.current = tl as unknown as gsap.core.Tween;
-  };
 
   return (
     <>
@@ -443,30 +409,6 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
                 );
               })}
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-blip-item="true"
-              data-blip-role="button"
-              onClick={handleReplayThorThunder}
-              className="px-3 py-2 rounded-lg bg-transparent hover:bg-[#38bdf8]/15 border border-[#38bdf8]/55 text-xs font-medium text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.95)] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-            >
-              <Zap className="w-3.5 h-3.5 text-[#7dd3fc]" />
-              <span>Replay Transition</span>
-            </button>
-
-            <button
-              type="button"
-              data-blip-item="true"
-              data-blip-role="button"
-              onClick={() => onSeekToProgress(0.72)}
-              className="px-3 py-2 rounded-lg bg-transparent hover:bg-white/10 border border-white/25 text-xs font-medium text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.95)] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38bdf8]"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#38bdf8]" />
-              <span>Back to Skills</span>
-            </button>
           </div>
         </div>
 

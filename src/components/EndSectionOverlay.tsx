@@ -102,8 +102,8 @@ export const EndSectionOverlay: React.FC<EndSectionOverlayProps> = ({
 
       {/* Center 100% Unobstructed for the Endgame Infinity Gauntlet Wallpaper */}
 
-      {/* Bottom Clean Closing Footer & Contact Actions */}
-      <div className="relative z-20 pointer-events-auto max-w-[1320px] w-full mx-auto mt-auto flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+      {/* Bottom Clean Closing Footer & Contact Actions (Left-Aligned) */}
+      <div className="relative z-20 pointer-events-auto max-w-[1320px] w-full mx-auto mt-auto flex flex-col items-start gap-4">
         <div className="max-w-lg">
           <h3 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-white [text-wrap:balance] [text-shadow:0_2px_14px_rgba(0,0,0,0.98)]">
             Let&apos;s build something scalable and built to last.
@@ -142,7 +142,7 @@ export const EndSectionOverlay: React.FC<EndSectionOverlayProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-start gap-2.5">
           <a
             href="https://github.com/kundefine/"
             target="_blank"

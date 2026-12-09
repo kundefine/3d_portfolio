@@ -1,14 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  BookOpen,
-  Layers,
-  Move3d,
-  Sparkles,
-} from 'lucide-react';
 import { CinematicState, DirectorOverrides } from '../types/cinematic';
 import { cosmicAudio } from '../utils/cosmicAudio';
 
@@ -107,9 +98,6 @@ const ABOUT_SLIDES: AboutSlideItem[] = [
 export const AboutSectionOverlay: React.FC<AboutSectionOverlayProps> = ({
   cinematicStateRef,
   overridesRef,
-  onSeekToProgress,
-  onExploreWork,
-  onContactClick,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const leftColumnRef = useRef<HTMLDivElement | null>(null);
@@ -126,9 +114,6 @@ export const AboutSectionOverlay: React.FC<AboutSectionOverlayProps> = ({
   const domainTagsRef = useRef<HTMLDivElement | null>(null);
 
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
-  const [showAllParagraphs, setShowAllParagraphs] = useState<boolean>(false);
-  const [rockAngleDeg, setRockAngleDeg] = useState<number>(0);
-  const [isScrubbingSlider, setIsScrubbingSlider] = useState<boolean>(false);
 
   const lastSyncedSlideRef = useRef<number>(0);
   const slideDirRef = useRef<number>(1);
@@ -148,7 +133,7 @@ export const AboutSectionOverlay: React.FC<AboutSectionOverlayProps> = ({
       cosmicAudio.playSlideTransitionSound(dir);
     }
 
-    if (showAllParagraphs || overridesRef.current.reducedMotion) return;
+    if (overridesRef.current.reducedMotion) return;
 
     const ctx = gsap.context(() => {
       // 1. Electric Zigzag + 3D perspective flip on the headline lines
@@ -275,7 +260,7 @@ export const AboutSectionOverlay: React.FC<AboutSectionOverlayProps> = ({
     });
 
     return () => ctx.revert();
-  }, [activeSlideIdx, showAllParagraphs, overridesRef, cinematicStateRef]);
+  }, [activeSlideIdx, overridesRef, cinematicStateRef]);
 
   useEffect(() => {
     let rafId = 0;
@@ -364,67 +349,7 @@ export const AboutSectionOverlay: React.FC<AboutSectionOverlayProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, [cinematicStateRef, overridesRef]);
 
-  const handleSelectSlide = (idx: number) => {
-    const clamped = Math.max(0, Math.min(ABOUT_SLIDES.length - 1, idx));
-    const dir = clamped >= activeSlideIdx ? 1 : -1;
-    slideDirRef.current = dir;
-    if (clamped === activeSlideIdx) {
-      cosmicAudio.playSlideTransitionSound(dir);
-    }
-    setActiveSlideIdx(clamped);
-    lastSyncedSlideRef.current = clamped;
-
-    const targetSlide = ABOUT_SLIDES[clamped];
-    setRockAngleDeg(targetSlide.rockYawDeg);
-    gsap.to(cinematicStateRef.current, {
-      aboutRockUserYaw: (targetSlide.rockYawDeg * Math.PI) / 180,
-      duration: 0.45,
-      ease: 'power3.out',
-    });
-
-    // Smoothly scrub the 3D scroll timeline to that slide's position in 3D space
-    onSeekToProgress(targetSlide.scrollRatio);
-  };
-
-  const handleRockSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const deg = parseFloat(e.target.value);
-    setRockAngleDeg(deg);
-    cinematicStateRef.current.aboutRockUserYaw = (deg * Math.PI) / 180;
-
-    // Live 3D card micro-tilt feedback while sliding the slider!
-    if (cardPlaneRef.current && !overridesRef.current.reducedMotion) {
-      const norm = deg / 180; // -1 to +1
-      gsap.to(cardPlaneRef.current, {
-        rotateY: norm * 8,
-        rotateX: -Math.abs(norm) * 2.5,
-        duration: 0.2,
-        overwrite: 'auto',
-      });
-    }
-
-    // Automatically snap/highlight corresponding chapter when scrubbing across ranges
-    const mappedSlide = deg < -35 ? 0 : deg <= 45 ? 1 : 2;
-    if (mappedSlide !== activeSlideIdx && !showAllParagraphs) {
-      slideDirRef.current = mappedSlide > activeSlideIdx ? 1 : -1;
-      lastSyncedSlideRef.current = mappedSlide;
-      setActiveSlideIdx(mappedSlide);
-    }
-  };
-
-  const handleSliderRelease = () => {
-    setIsScrubbingSlider(false);
-    if (cardPlaneRef.current) {
-      gsap.to(cardPlaneRef.current, {
-        rotateY: 0,
-        rotateX: 0,
-        duration: 0.5,
-        ease: 'elastic.out(1, 0.6)',
-      });
-    }
-  };
-
   const activeSlide = ABOUT_SLIDES[activeSlideIdx] || ABOUT_SLIDES[0];
-  const sliderFillPct = ((rockAngleDeg + 180) / 360) * 100;
 
   return (
     <div
@@ -446,7 +371,7 @@ export const AboutSectionOverlay: React.FC<AboutSectionOverlayProps> = ({
         className="pointer-events-none absolute left-0 w-full lg:w-[52%] h-[2px] bg-gradient-to-r from-[#00f2fe] via-[#2dd4bf] to-transparent shadow-[0_0_24px_4px_rgba(0,242,254,0.65)] z-30"
       />
 
-      {/* Top Row: Compact Section Header & Quick Return to Galactus Hero */}
+      {/* Top Row: Compact Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-xs font-mono tracking-wider uppercase text-[#cbd5e1]">
           <span
@@ -468,315 +393,124 @@ export const AboutSectionOverlay: React.FC<AboutSectionOverlayProps> = ({
             {activeSlide.eraSubtitle}
           </span>
         </div>
-
-        {/* Interactive 3D Rock Spin Hint & Back to Galactus Stage Button */}
-        <div className="flex items-center gap-2.5">
-          <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] font-mono text-[#cbd5e1]">
-            <Move3d className="w-3.5 h-3.5 text-[#00f2fe]" />
-            <span>Drag 3D Iron Man Hologram to Spin</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onSeekToProgress(0.41)}
-            className="px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-            title="Scroll up or click to glide back to Galactus in 3D space"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#2dd4bf]" />
-            <span>Scroll Up · Galactus Hero</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSeekToProgress(0.88)}
-            className="px-3 py-1 rounded-lg bg-[#ef4444]/15 hover:bg-[#ef4444]/25 border border-[#ef4444]/40 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-            title="Scroll down or click to transition to MY SKILLS (3D Thanos Throne)"
-          >
-            <span>Next · MY SKILLS</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#f87171]" />
-          </button>
-        </div>
       </div>
 
-      {/* Center-Left Compact Title + Biography Content Card + Interactive 3D Slider Controls */}
+      {/* Center-Left Compact Title + Biography Content Card */}
       <div
         ref={leftColumnRef}
         style={{ willChange: 'transform, opacity' }}
         className="my-auto w-full max-w-[560px] flex flex-col justify-center gap-3"
       >
-        {!showAllParagraphs ? (
-          <div className="relative" style={{ perspective: '1100px' }}>
-            {/* Compact 2-Line Editorial Display Title (Sized so content & slider below are 100% visible) */}
-            <h2
-              ref={headlineWrapperRef}
-              className="font-serif font-normal tracking-tight text-white text-xl sm:text-2xl lg:text-[1.75rem] leading-[1.2] mb-2.5"
-              style={{ perspective: '600px' }}
-            >
-              {activeSlide.displayLines.map((line, i) => (
-                <span
-                  key={i}
-                  data-headline-line="true"
-                  className="block origin-bottom"
-                >
-                  {line}
-                </span>
-              ))}
-            </h2>
-
-            {/* User's Exact About Me Paragraph in a 3D Animated Glass Card Plane */}
-            <div
-              ref={cardPlaneRef}
-              style={{
-                transformStyle: 'preserve-3d',
-                borderColor: isScrubbingSlider
-                  ? `${activeSlide.accentHex}88`
-                  : 'rgba(255,255,255,0.15)',
-              }}
-              className="relative overflow-hidden rounded-2xl bg-[#101218]/85 backdrop-blur-md border p-4 sm:p-5 shadow-[0_18px_45px_rgba(0,0,0,0.55)] transition-colors duration-300"
-            >
-              {/* Animated Holographic Shimmer Sweep Bar */}
-              <div
-                ref={cardShimmerRef}
-                aria-hidden="true"
-                style={{ opacity: 0 }}
-                className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#00f2fe]/25 to-transparent"
-              />
-
-              {/* Concentric Holographic Ripple Shockwave Rings on Slide Transition */}
-              <div
-                ref={rippleContainerRef}
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
-              >
-                {[0, 1, 2].map((rIdx) => (
-                  <span
-                    key={rIdx}
-                    data-ripple-ring="true"
-                    style={{
-                      opacity: 0,
-                      borderColor: activeSlide.accentHex,
-                      boxShadow: `0 0 22px ${activeSlide.accentHex}66`,
-                    }}
-                    className="absolute w-36 h-36 rounded-full border-2"
-                  />
-                ))}
-              </div>
-
-              {/* Electric Zigzag Neon Laser Trace on Slide Transition */}
-              <svg
-                ref={zigzagSvgRef}
-                aria-hidden="true"
-                viewBox="0 0 560 180"
-                preserveAspectRatio="none"
-                style={{ opacity: 0 }}
-                className="pointer-events-none absolute inset-0 w-full h-full"
-              >
-                <polyline
-                  data-zigzag-line="true"
-                  fill="none"
-                  stroke={activeSlide.accentHex}
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeDasharray="640"
-                  strokeDashoffset="640"
-                  points="0,95 65,32 130,145 205,28 280,152 355,36 430,142 500,45 560,92"
-                  style={{
-                    filter: `drop-shadow(0 0 8px ${activeSlide.accentHex})`,
-                  }}
-                />
-              </svg>
-
-              <p
-                ref={paragraphTextRef}
-                className="relative z-10 text-xs sm:text-sm md:text-[15px] text-[#e2e8f0] leading-relaxed font-normal"
-              >
-                {activeSlide.bodyParagraph}
-              </p>
-
-              {/* Unboxed typographic domain tags with · separators */}
-              <div
-                ref={domainTagsRef}
-                className="mt-3.5 pt-3 border-t border-white/10 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-mono text-[#94a3b8]"
-              >
-                {activeSlide.domains.map((domain, idx) => (
-                  <React.Fragment key={domain}>
-                    <span
-                      data-domain-tag="true"
-                      className="inline-block"
-                      style={{
-                        color: idx === 0 ? activeSlide.accentHex : undefined,
-                      }}
-                    >
-                      {domain}
-                    </span>
-                    {idx < activeSlide.domains.length - 1 && (
-                      <span aria-hidden="true" className="text-white/25">
-                        ·
-                      </span>
-                    )}
-                  </React.Fragment>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* Full Biography View: All 3 Exact Paragraphs Visible Together */
-          <div
-            data-scrollable-overlay="true"
-            className="rounded-2xl bg-[#101218]/90 backdrop-blur-xl border border-white/15 p-4 sm:p-5 max-h-[46vh] overflow-y-auto space-y-3 shadow-2xl"
+        <div className="relative" style={{ perspective: '1100px' }}>
+          {/* Compact 2-Line Editorial Display Title */}
+          <h2
+            ref={headlineWrapperRef}
+            className="font-serif font-normal tracking-tight text-white text-xl sm:text-2xl lg:text-[1.75rem] leading-[1.2] mb-2.5"
+            style={{ perspective: '600px' }}
           >
-            <div className="flex items-center justify-between border-b border-white/10 pb-2">
-              <h2 className="font-serif text-lg sm:text-xl text-white">
-                Md. Kajal Mia — Complete Biography
-              </h2>
-              <span className="text-[11px] font-mono text-[#2dd4bf]">
-                6+ Years · Technonext · VoIP
+            {activeSlide.displayLines.map((line, i) => (
+              <span
+                key={i}
+                data-headline-line="true"
+                className="block origin-bottom"
+              >
+                {line}
               </span>
-            </div>
-            {ABOUT_SLIDES.map((slide, idx) => (
-              <div key={slide.id} className="space-y-0.5">
-                <div className="text-[11px] font-mono text-[#c084fc]">
-                  0{idx + 1}. {slide.eraSubtitle}
-                </div>
-                <p className="text-xs sm:text-sm text-[#e2e8f0] leading-relaxed">
-                  {slide.bodyParagraph}
-                </p>
-              </div>
             ))}
-          </div>
-        )}
+          </h2>
 
-        {/* Interactive 3D Chapter Slider & Animated 3D Rock Orbit Scrub Bar */}
-        <div
-          data-no-rock-drag="true"
-          className="flex flex-col gap-2.5 rounded-xl bg-[#0e1017]/90 backdrop-blur-md border border-white/15 p-3 shadow-xl"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* 3 Chapter Slide Buttons */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {ABOUT_SLIDES.map((slide, idx) => {
-                const isCurrent = !showAllParagraphs && activeSlideIdx === idx;
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    onClick={() => {
-                      setShowAllParagraphs(false);
-                      handleSelectSlide(idx);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-all duration-200 cursor-pointer whitespace-nowrap ${
-                      isCurrent
-                        ? 'bg-white text-[#090a0f] font-semibold shadow-[0_0_16px_rgba(255,255,255,0.35)] scale-[1.03]'
-                        : 'bg-white/[0.05] text-[#cbd5e1] hover:bg-white/[0.12] hover:text-white'
-                    }`}
-                  >
-                    0{idx + 1} ·{' '}
-                    {idx === 0
-                      ? 'Experience'
-                      : idx === 1
-                      ? 'Technonext'
-                      : 'VoIP & SIP'}
-                  </button>
-                );
-              })}
+          {/* User's Exact About Me Paragraph in a 3D Animated Glass Card Plane */}
+          <div
+            ref={cardPlaneRef}
+            style={{
+              transformStyle: 'preserve-3d',
+              borderColor: 'rgba(255,255,255,0.15)',
+            }}
+            className="relative overflow-hidden rounded-2xl bg-[#101218]/85 backdrop-blur-md border p-4 sm:p-5 shadow-[0_18px_45px_rgba(0,0,0,0.55)] transition-colors duration-300"
+          >
+            {/* Animated Holographic Shimmer Sweep Bar */}
+            <div
+              ref={cardShimmerRef}
+              aria-hidden="true"
+              style={{ opacity: 0 }}
+              className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#00f2fe]/25 to-transparent"
+            />
 
-              <button
-                type="button"
-                onClick={() => setShowAllParagraphs((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-all inline-flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                  showAllParagraphs
-                    ? 'bg-[#2dd4bf] text-[#05080a] font-semibold'
-                    : 'bg-white/[0.05] text-[#cbd5e1] hover:bg-white/[0.12] hover:text-white'
-                }`}
-                title="View all 3 About Me paragraphs together"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>{showAllParagraphs ? '3D Slider' : 'Read All'}</span>
-              </button>
-            </div>
-
-            {/* Prev / Next 3D Slide Arrows */}
-            <div className="flex items-center gap-1.5 ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAllParagraphs(false);
-                  handleSelectSlide(
-                    (activeSlideIdx - 1 + ABOUT_SLIDES.length) %
-                      ABOUT_SLIDES.length
-                  );
-                }}
-                aria-label="Previous About slide"
-                className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.15] text-white border border-white/10 transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAllParagraphs(false);
-                  handleSelectSlide((activeSlideIdx + 1) % ABOUT_SLIDES.length);
-                }}
-                aria-label="Next About slide"
-                className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.15] text-white border border-white/10 transition-colors cursor-pointer"
-              >
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Interactive 3D Crystal Rock & Story Slider with Animated Track & Action Links */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10 text-xs">
-            <label className="flex items-center gap-2.5 text-[#cbd5e1] font-mono text-[11px] flex-1 min-w-[190px]">
-              <Layers
-                className={`w-3.5 h-3.5 text-[#2dd4bf] shrink-0 transition-transform duration-300 ${
-                  isScrubbingSlider ? 'scale-125 rotate-12 text-[#00f2fe]' : ''
-                }`}
-              />
-              <span className="whitespace-nowrap">3D Slider:</span>
-              <div className="relative flex-1 flex items-center">
-                <div className="pointer-events-none absolute inset-x-0 h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#2dd4bf] via-[#00f2fe] to-[#c084fc] transition-all duration-75"
-                    style={{ width: `${sliderFillPct.toFixed(1)}%` }}
-                  />
-                </div>
-                <input
-                  type="range"
-                  min="-180"
-                  max="180"
-                  step="1"
-                  value={rockAngleDeg}
-                  onPointerDown={() => setIsScrubbingSlider(true)}
-                  onPointerUp={handleSliderRelease}
-                  onBlur={handleSliderRelease}
-                  onChange={handleRockSliderChange}
-                  className="relative z-10 w-full accent-[#00f2fe] cursor-pointer h-1.5 bg-transparent appearance-none"
+            {/* Concentric Holographic Ripple Shockwave Rings on Slide Transition */}
+            <div
+              ref={rippleContainerRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+            >
+              {[0, 1, 2].map((rIdx) => (
+                <span
+                  key={rIdx}
+                  data-ripple-ring="true"
+                  style={{
+                    opacity: 0,
+                    borderColor: activeSlide.accentHex,
+                    boxShadow: `0 0 22px ${activeSlide.accentHex}66`,
+                  }}
+                  className="absolute w-36 h-36 rounded-full border-2"
                 />
-              </div>
-              <span className="tabular-nums text-[#2dd4bf] w-10 text-right">
-                {rockAngleDeg > 0 ? `+${rockAngleDeg}°` : `${rockAngleDeg}°`}
-              </span>
-            </label>
+              ))}
+            </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onExploreWork}
-                className="px-3 py-1 rounded-lg bg-[#2dd4bf] hover:bg-[#5eead4] text-[#040809] font-semibold text-xs transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <span>Selected Works</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={onContactClick}
-                className="px-3 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/15 font-medium text-xs transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Sparkles className="w-3 h-3 text-[#c084fc]" />
-                <span>Talk to an Expert</span>
-              </button>
+            {/* Electric Zigzag Neon Laser Trace on Slide Transition */}
+            <svg
+              ref={zigzagSvgRef}
+              aria-hidden="true"
+              viewBox="0 0 560 180"
+              preserveAspectRatio="none"
+              style={{ opacity: 0 }}
+              className="pointer-events-none absolute inset-0 w-full h-full"
+            >
+              <polyline
+                data-zigzag-line="true"
+                fill="none"
+                stroke={activeSlide.accentHex}
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray="640"
+                strokeDashoffset="640"
+                points="0,95 65,32 130,145 205,28 280,152 355,36 430,142 500,45 560,92"
+                style={{
+                  filter: `drop-shadow(0 0 8px ${activeSlide.accentHex})`,
+                }}
+              />
+            </svg>
+
+            <p
+              ref={paragraphTextRef}
+              className="relative z-10 text-xs sm:text-sm md:text-[15px] text-[#e2e8f0] leading-relaxed font-normal"
+            >
+              {activeSlide.bodyParagraph}
+            </p>
+
+            {/* Unboxed typographic domain tags with · separators */}
+            <div
+              ref={domainTagsRef}
+              className="mt-3.5 pt-3 border-t border-white/10 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-mono text-[#94a3b8]"
+            >
+              {activeSlide.domains.map((domain, idx) => (
+                <React.Fragment key={domain}>
+                  <span
+                    data-domain-tag="true"
+                    className="inline-block"
+                    style={{
+                      color: idx === 0 ? activeSlide.accentHex : undefined,
+                    }}
+                  >
+                    {domain}
+                  </span>
+                  {idx < activeSlide.domains.length - 1 && (
+                    <span aria-hidden="true" className="text-white/25">
+                      ·
+                    </span>
+                  )}
+                </React.Fragment>
+              ))}
             </div>
           </div>
         </div>

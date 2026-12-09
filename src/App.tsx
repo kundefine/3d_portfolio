@@ -233,26 +233,6 @@ export default function App() {
           >
             End
           </a>
-          <a
-            href="#capabilities"
-            onClick={(e) => {
-              e.preventDefault();
-              openSectionInOverlay('capabilities');
-            }}
-            className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-          >
-            Capabilities
-          </a>
-          <a
-            href="#scene-breakdown"
-            onClick={(e) => {
-              e.preventDefault();
-              openSectionInOverlay('scene-breakdown');
-            }}
-            className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-          >
-            3D Architecture
-          </a>
           {isPortfolioOverlayOpen && (
             <button
               type="button"
@@ -311,7 +291,7 @@ export default function App() {
       {hasEnteredExperience && isAudioMuted && !soundPromptDismissed && (
         <div
           ref={soundPromptRef}
-          className="fixed bottom-20 right-5 z-50 flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.10] backdrop-blur-xl border border-[#ec4899]/50 shadow-[0_8px_32px_rgba(236,72,153,0.25)] transition-all duration-300"
+          className="fixed bottom-16 right-4 z-50 flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.10] backdrop-blur-xl border border-[#ec4899]/50 shadow-[0_8px_32px_rgba(236,72,153,0.25)] transition-all duration-300"
         >
           <button
             type="button"
@@ -363,60 +343,60 @@ export default function App() {
             : 'Mute global ambient audio'
         }
         title="Toggle Ambient Audio & HUD Sound Effects (Shortcut: M)"
-        className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl border transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00f2fe] ${
+        className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-2.5 py-1.5 rounded-lg border transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00f2fe] ${
           !isAudioMuted
             ? 'bg-[#0b0518]/95 border-[#00f2fe]/60 text-white shadow-[0_0_24px_rgba(0,242,254,0.28)] hover:border-[#00f2fe] hover:bg-[#130928]'
             : 'bg-[#0b0518]/95 border-white/15 text-[#c4b5fd] shadow-2xl hover:border-[#ec4899]/50 hover:text-white hover:bg-[#130928]'
         }`}
       >
         <span
-          className={`flex items-center justify-center w-7 h-7 rounded-lg transition-colors ${
+          className={`flex items-center justify-center w-5 h-5 rounded-md transition-colors ${
             !isAudioMuted
               ? 'bg-[#00f2fe]/15 text-[#00f2fe]'
               : 'bg-white/5 text-[#f472b6]'
           }`}
         >
           {isAudioMuted ? (
-            <VolumeX className="w-4 h-4" />
+            <VolumeX className="w-3 h-3" />
           ) : (
-            <Volume2 className="w-4 h-4" />
+            <Volume2 className="w-3 h-3" />
           )}
         </span>
 
-        <span className="text-xs font-medium tracking-wide">
+        <span className="text-[11px] font-medium tracking-wide">
           {isAudioMuted ? 'Muted' : 'Sound On'}
         </span>
 
         {/* Visual Playback Status Equalizer Bars */}
         <span
-          className="inline-flex items-end gap-0.5 h-3.5 pl-0.5"
+          className="inline-flex items-end gap-0.5 h-2.5 pl-0.5"
           aria-hidden="true"
         >
           <span
             className={`w-0.5 rounded-full transition-all duration-200 ${
               !isAudioMuted
-                ? 'h-3 bg-[#00f2fe] animate-pulse'
+                ? 'h-2 bg-[#00f2fe] animate-pulse'
                 : 'h-1 bg-white/25'
             }`}
           />
           <span
             className={`w-0.5 rounded-full transition-all duration-200 ${
               !isAudioMuted
-                ? 'h-3.5 bg-[#ec4899] animate-bounce'
+                ? 'h-2.5 bg-[#ec4899] animate-bounce'
                 : 'h-1 bg-white/25'
             }`}
           />
           <span
             className={`w-0.5 rounded-full transition-all duration-200 ${
               !isAudioMuted
-                ? 'h-2 bg-[#a855f7] animate-pulse'
+                ? 'h-1.5 bg-[#a855f7] animate-pulse'
                 : 'h-1 bg-white/25'
             }`}
           />
           <span
             className={`w-0.5 rounded-full transition-all duration-200 ${
               !isAudioMuted
-                ? 'h-3 bg-[#00f2fe] animate-bounce'
+                ? 'h-2 bg-[#00f2fe] animate-bounce'
                 : 'h-1 bg-white/25'
             }`}
           />

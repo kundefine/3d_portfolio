@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import gsap from 'gsap';
-import { ArrowLeft, Move3d, Pause, Play, Sparkles } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { CinematicState, DirectorOverrides } from '../types/cinematic';
 import { SKILLS_CATALOG, SkillCatalogItem } from '../data/skillsCatalog';
 import { cosmicAudio } from '../utils/cosmicAudio';
@@ -84,11 +83,9 @@ const Extruded3DSkillTitle: React.FC<{
  */
 export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
   cinematicStateRef,
-  onSeekToProgress,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const replayTweenRef = useRef<gsap.core.Tween | null>(null);
 
   const [activeSkillIndex, setActiveSkillIndex] = useState<number>(-1);
   const [isSliderPaused, setIsSliderPaused] = useState<boolean>(false);
@@ -137,9 +134,6 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
     rafId = requestAnimationFrame(syncFrom3DState);
     return () => {
       cancelAnimationFrame(rafId);
-      if (replayTweenRef.current) {
-        replayTweenRef.current.kill();
-      }
     };
   }, [cinematicStateRef]);
 
@@ -193,28 +187,6 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
     setActiveSkillIndex(idx);
     cinematicStateRef.current.activeSkillStoneIndex = idx;
     cosmicAudio.playHoverSound();
-  };
-
-  const handleReplayRealityWipe = () => {
-    if (replayTweenRef.current) {
-      replayTweenRef.current.kill();
-    }
-    cosmicAudio.playHomeTransitionSound();
-
-    const state = cinematicStateRef.current;
-    state.aboutRevealProgress = 1.0;
-    state.skillsRevealProgress = 0.0;
-    state.skillsTransitionProgress = 0.0;
-
-    replayTweenRef.current = gsap.to(state, {
-      skillsRevealProgress: 1.0,
-      skillsTransitionProgress: 1.0,
-      duration: 2.2,
-      ease: 'power2.inOut',
-      onComplete: () => {
-        state.aboutRevealProgress = 0.0;
-      },
-    });
   };
 
   // Duplicate catalog twice for seamless infinite loop
@@ -278,32 +250,6 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
               <span className="text-white/75">· {activeSkill.category}</span>
             </div>
           )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/[0.04] border border-white/10 text-[11px] font-mono text-[#cbd5e1]">
-            <Move3d className="w-3.5 h-3.5 text-[#00f2fe]" />
-            <span>Move or Drag Mouse in Space to Rotate 3D Aircraft</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleReplayRealityWipe}
-            className="px-3 py-1 rounded-lg bg-[#ef4444]/20 hover:bg-[#ef4444]/35 border border-[#ef4444]/50 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            title="Test the procedural GLSL Reality Stone environment wipe transition"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#f87171]" />
-            <span>Replay Reality Stone Wipe</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSeekToProgress(0.62)}
-            className="px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-medium text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#38bdf8]" />
-            <span>Back · About</span>
-          </button>
         </div>
       </div>
 

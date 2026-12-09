@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { PORTFOLIO_PROJECTS } from '../data/projectsCatalog';
 import { cosmicAudio } from '../utils/cosmicAudio';
+import { LoadingSpaceParticles3D } from './LoadingSpaceParticles3D';
 
 interface ExperienceLoadingScreenProps {
   onEnterExperience: (soundEnabled: boolean) => void;
@@ -146,23 +147,31 @@ export const ExperienceLoadingScreen: React.FC<ExperienceLoadingScreenProps> = (
       role="dialog"
       aria-modal="true"
       aria-label="Loading assets"
-      className={`fixed inset-0 z-[60] flex items-center justify-center px-6 bg-[#040208] text-white transition-opacity duration-500 ${
+      className={`fixed inset-0 z-[60] flex items-center justify-center px-6 bg-[#060e20] text-[#dee5ff] transition-opacity duration-500 ${
         isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <div className="w-full max-w-sm flex flex-col items-center justify-center gap-5">
-        {/* Centered Loading Bar */}
+      {/* 3D Particle Field Background (kundefine.github.io/portfolio) */}
+      <LoadingSpaceParticles3D />
+
+      <div className="relative z-10 w-full max-w-sm flex flex-col items-center justify-center gap-5 text-center">
+        {/* Centered Gray Loading Bar with Black Fill (No Radius, No Border) */}
         <div className="w-full flex flex-col items-center gap-2">
-          <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+          <div className="w-full h-2.5 bg-[#9ca3af] overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#00f2fe] via-[#38bdf8] to-[#a855f7] transition-all duration-200 shadow-[0_0_16px_rgba(0,242,254,0.6)]"
+              className="h-full bg-black transition-all duration-200"
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <span className="font-mono tabular-nums text-xs text-slate-300">
+          <span className="font-mono tabular-nums text-xs text-[#acb8d9]">
             {progressPct}%
           </span>
         </div>
+
+        {/* Scroll Guidance Text */}
+        <p className="text-xs sm:text-sm font-medium tracking-wide text-[#dee5ff]">
+          Please scroll slowly to better experience
+        </p>
 
         {/* Centered Sound / Enter Buttons */}
         <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
@@ -171,10 +180,10 @@ export const ExperienceLoadingScreen: React.FC<ExperienceLoadingScreenProps> = (
             disabled={!isReady}
             data-audio-toggle="true"
             onClick={() => handleEnter(true)}
-            className={`flex-1 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00f2fe] ${
+            className={`flex-1 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8ff5ff] ${
               isReady
-                ? 'bg-[#00f2fe] hover:bg-[#7dd3fc] text-[#040208] cursor-pointer shadow-[0_0_24px_rgba(0,242,254,0.35)]'
-                : 'bg-white/10 text-slate-400 cursor-not-allowed'
+                ? 'bg-[#8ff5ff] hover:bg-[#b8f9ff] text-[#060e20] cursor-pointer shadow-[0_0_24px_rgba(143,245,255,0.3)]'
+                : 'bg-[#141f38] text-[#acb8d9] cursor-not-allowed'
             }`}
           >
             <Volume2 className="w-4 h-4 shrink-0" />
@@ -188,7 +197,7 @@ export const ExperienceLoadingScreen: React.FC<ExperienceLoadingScreenProps> = (
               type="button"
               data-audio-toggle="true"
               onClick={() => handleEnter(false)}
-              className="px-4 py-2.5 rounded-xl border border-white/20 bg-transparent hover:bg-white/10 text-xs sm:text-sm font-medium text-slate-200 hover:text-white inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="px-4 py-2.5 rounded-xl border border-[#dee5ff]/20 bg-[#091328] hover:bg-[#141f38] text-xs sm:text-sm font-medium text-[#dee5ff] hover:text-white inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8ff5ff]"
             >
               <VolumeX className="w-4 h-4 shrink-0" />
               <span>Muted</span>

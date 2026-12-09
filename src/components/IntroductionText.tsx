@@ -19,8 +19,6 @@ export const IntroductionText: React.FC<IntroductionTextProps> = ({
   cinematicStateRef,
   overridesRef,
   onScrollToAbout,
-  onExploreWork,
-  onContactClick,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // Invisible DOM measurement spans so 3D multicolor eye lasers track exact screen coordinates
@@ -340,22 +338,13 @@ export const IntroductionText: React.FC<IntroductionTextProps> = ({
           <span>Explore About Section</span>
           <ArrowDownRight className="w-4 h-4" />
         </button>
-        <button
-          type="button"
-          onClick={onExploreWork}
-          className="px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#ec4899] hover:bg-[#db2777] rounded-lg transition-colors inline-flex items-center gap-2 shadow-[0_0_24px_rgba(236,72,153,0.4)] cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <span>View Selected Works</span>
-          <ArrowDownRight className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={onContactClick}
+        <a
+          href="mailto:kajalmia01677309766@gmail.com"
           className="px-5 py-2.5 text-xs sm:text-sm font-medium text-[#f4f0ff] bg-[#140a24]/90 hover:bg-[#23123d] border border-white/15 rounded-lg transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
         >
           <Sparkles className="w-3.5 h-3.5 text-[#00f2fe]" />
           <span>Get in Touch</span>
-        </button>
+        </a>
       </div>
     </div>
   );
