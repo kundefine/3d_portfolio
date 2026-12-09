@@ -49,6 +49,12 @@ class CosmicAudioEngine {
   private activeThunderSources = new Set<AudioBufferSourceNode>();
   private fallbackThunderAudio: HTMLAudioElement | null = null;
 
+  // Pre-fetched raw ArrayBuffers cached during initial loading screen
+  private rawLaserBytes: ArrayBuffer | null = null;
+  private rawTransitionBytes: ArrayBuffer | null = null;
+  private rawThunderBytes: ArrayBuffer | null = null;
+  private audioPreloadPromise: Promise<void> | null = null;
+
   private isMuted = true; // Starts muted by default
   private masterVolume = 0.8;
   private isInitialized = false;
@@ -103,8 +109,83 @@ class CosmicAudioEngine {
   }
 
   /**
-   * Initializes the Web Audio API context and decodes laser-beam-sound_b3d8c3ea.mp4
-   * and home-transition_8ecda214.wav into AudioBuffers.
+   * Preloads all sound files into memory during the initial loading screen
+   * before user gesture unlocks Web Audio API playback.
+   */
+  public preloadAllAudioAssets(
+    onFileLoaded?: (label: string) => void
+  ): Promise<void> {
+    if (typeof window === 'undefined') return Promise.resolve();
+    if (this.audioPreloadPromise) return this.audioPreloadPromise;
+
+    const preloadAmbient = new Promise<void>((resolve) => {
+      const audio = this.ambientAudio;
+      if (!audio) {
+        onFileLoaded?.('Ambient soundtrack');
+        resolve();
+        return;
+      }
+      if (audio.readyState >= 3) {
+        onFileLoaded?.('Ambient soundtrack');
+        resolve();
+        return;
+      }
+
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        audio.removeEventListener('canplaythrough', done);
+        audio.removeEventListener('loadeddata', done);
+        audio.removeEventListener('error', done);
+        onFileLoaded?.('Ambient soundtrack');
+        resolve();
+      };
+
+      audio.addEventListener('canplaythrough', done);
+      audio.addEventListener('loadeddata', done);
+      audio.addEventListener('error', done);
+      audio.load();
+      window.setTimeout(done, 4000);
+    });
+
+    const fetchBinary = (
+      url: string,
+      label: string,
+      assign: (buf: ArrayBuffer) => void
+    ) =>
+      fetch(url)
+        .then((res) => {
+          if (!res.ok) throw new Error(`Failed to fetch ${url}`);
+          return res.arrayBuffer();
+        })
+        .then((buf) => {
+          assign(buf);
+        })
+        .catch(() => {})
+        .finally(() => {
+          onFileLoaded?.(label);
+        });
+
+    this.audioPreloadPromise = Promise.all([
+      preloadAmbient,
+      fetchBinary(LASER_BEAM_SOUND_PATH, 'Laser beam sound', (buf) => {
+        this.rawLaserBytes = buf;
+      }),
+      fetchBinary(HOME_TRANSITION_SOUND_PATH, 'Transition audio', (buf) => {
+        this.rawTransitionBytes = buf;
+      }),
+      fetchBinary(THUNDER_SOUND_PATH, 'Thunder storm audio', (buf) => {
+        this.rawThunderBytes = buf;
+      }),
+    ]).then(() => {});
+
+    return this.audioPreloadPromise;
+  }
+
+  /**
+   * Initializes the Web Audio API context and decodes pre-fetched audio bytes
+   * into AudioBuffers.
    */
   private initContext() {
     if (!this.isInitialized || !this.ctx) {
@@ -133,11 +214,14 @@ class CosmicAudioEngine {
       this.ctx.resume().catch(() => {});
     }
 
-    // Fetch and decode laser-beam-sound_b3d8c3ea.mp4
+    // Decode laser-beam-sound_b3d8c3ea.mp4 (from cached bytes if already preloaded)
     if (this.ctx && !this.laserAudioBuffer && !this.laserBufferLoading) {
       this.laserBufferLoading = true;
-      fetch(LASER_BEAM_SOUND_PATH)
-        .then((res) => res.arrayBuffer())
+      const bytesPromise = this.rawLaserBytes
+        ? Promise.resolve(this.rawLaserBytes.slice(0))
+        : fetch(LASER_BEAM_SOUND_PATH).then((res) => res.arrayBuffer());
+
+      bytesPromise
         .then((arrayBuf) => this.ctx!.decodeAudioData(arrayBuf))
         .then((decoded) => {
           this.laserAudioBuffer = decoded;
@@ -148,11 +232,14 @@ class CosmicAudioEngine {
         });
     }
 
-    // Fetch and decode home-transition_8ecda214.wav
+    // Decode home-transition_8ecda214.wav (from cached bytes if already preloaded)
     if (this.ctx && !this.transitionAudioBuffer && !this.transitionBufferLoading) {
       this.transitionBufferLoading = true;
-      fetch(HOME_TRANSITION_SOUND_PATH)
-        .then((res) => res.arrayBuffer())
+      const bytesPromise = this.rawTransitionBytes
+        ? Promise.resolve(this.rawTransitionBytes.slice(0))
+        : fetch(HOME_TRANSITION_SOUND_PATH).then((res) => res.arrayBuffer());
+
+      bytesPromise
         .then((arrayBuf) => this.ctx!.decodeAudioData(arrayBuf))
         .then((decoded) => {
           this.transitionAudioBuffer = decoded;
@@ -163,11 +250,14 @@ class CosmicAudioEngine {
         });
     }
 
-    // Fetch and decode universfield-loud-thunder-192165_24da8f85.mp3
+    // Decode universfield-loud-thunder-192165_24da8f85.mp3 (from cached bytes if already preloaded)
     if (this.ctx && !this.thunderAudioBuffer && !this.thunderBufferLoading) {
       this.thunderBufferLoading = true;
-      fetch(THUNDER_SOUND_PATH)
-        .then((res) => res.arrayBuffer())
+      const bytesPromise = this.rawThunderBytes
+        ? Promise.resolve(this.rawThunderBytes.slice(0))
+        : fetch(THUNDER_SOUND_PATH).then((res) => res.arrayBuffer());
+
+      bytesPromise
         .then((arrayBuf) => this.ctx!.decodeAudioData(arrayBuf))
         .then((decoded) => {
           this.thunderAudioBuffer = decoded;

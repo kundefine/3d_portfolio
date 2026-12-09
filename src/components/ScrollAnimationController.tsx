@@ -365,6 +365,10 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     };
 
     const handleWheel = (e: WheelEvent) => {
+      if (document.body.dataset.loadingLocked === 'true') {
+        e.preventDefault();
+        return;
+      }
       if (e.target instanceof Element) {
         const scrollableOverlay = e.target.closest(
           '[data-scrollable-overlay="true"]'
@@ -411,6 +415,9 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     };
 
     const handleTouchMove = (e: TouchEvent) => {
+      if (document.body.dataset.loadingLocked === 'true') {
+        return;
+      }
       if (e.target instanceof Element) {
         const scrollableOverlay = e.target.closest(
           '[data-scrollable-overlay="true"]'
@@ -434,6 +441,9 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (document.body.dataset.loadingLocked === 'true') {
+        return;
+      }
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement

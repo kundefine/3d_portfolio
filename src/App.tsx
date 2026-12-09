@@ -8,6 +8,7 @@ import gsap from 'gsap';
 import { ArrowLeft, Volume2, VolumeX, X } from 'lucide-react';
 import { HeroSection } from './components/HeroSection';
 import { PortfolioSections } from './components/PortfolioSections';
+import { ExperienceLoadingScreen } from './components/ExperienceLoadingScreen';
 import { SceneStage } from './types/cinematic';
 import { cosmicAudio } from './utils/cosmicAudio';
 
@@ -19,6 +20,7 @@ export default function App() {
   const audioToggleBtnRef = useRef<HTMLButtonElement | null>(null);
   const soundPromptRef = useRef<HTMLDivElement | null>(null);
   const [isPortfolioOverlayOpen, setIsPortfolioOverlayOpen] = useState(false);
+  const [hasEnteredExperience, setHasEnteredExperience] = useState(false);
   const [isAudioMuted, setIsAudioMuted] = useState<boolean>(
     () => cosmicAudio.getState().isMuted
   );
@@ -284,8 +286,19 @@ export default function App() {
         )}
       </main>
 
+      {/* Initial Asset Preloader & Sound Enablement Gate */}
+      {!hasEnteredExperience && (
+        <ExperienceLoadingScreen
+          onEnterExperience={(soundEnabled) => {
+            setHasEnteredExperience(true);
+            setSoundPromptDismissed(true);
+            setIsAudioMuted(!soundEnabled);
+          }}
+        />
+      )}
+
       {/* Animated Sound Notification Callout above the Mute/Unmute Button */}
-      {isAudioMuted && !soundPromptDismissed && (
+      {hasEnteredExperience && isAudioMuted && !soundPromptDismissed && (
         <div
           ref={soundPromptRef}
           className="fixed bottom-20 right-5 z-50 flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.10] backdrop-blur-xl border border-[#ec4899]/50 shadow-[0_8px_32px_rgba(236,72,153,0.25)] transition-all duration-300"
