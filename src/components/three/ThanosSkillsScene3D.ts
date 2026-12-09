@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { CinematicState, DirectorOverrides } from '../../types/cinematic';
 import { SKILLS_CATALOG, SkillCatalogItem } from '../../data/skillsCatalog';
+import captainAmericaCosmicUrl from '../../assets/images/captain_america_cosmic_1796830111520.jpg';
 
 export const THANOS_THRONE_IMAGE_PATH =
   '/assets/aistudio/Thanos-Chair-Throne_8d611bb4.jpg';
+
+export const CAPTAIN_AMERICA_COSMIC_URL: string = captainAmericaCosmicUrl;
 
 interface AsteroidOrbiterData {
   angle: number;
@@ -207,9 +210,12 @@ export class ThanosSkillsScene3DSystem {
   public readonly spacecraftRotationGroup: THREE.Group;
   public readonly skills3DRingGroup: THREE.Group;
 
-  // 1. 3D Background Galaxy Sky Dome
+  // 1. 3D Background Galaxy Sky Dome & Blended Cosmic Captain America Centerpiece
   private galaxySkyMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private galaxySkyMat: THREE.ShaderMaterial;
+  private captainHeroMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private captainHeroMat: THREE.ShaderMaterial;
+  private captainHeroTex: THREE.Texture;
 
   // 2. 3D Holographic Wireframe Space Aircraft Materials (matching aircarft_6ac567d8.png)
   private holoHullMat!: THREE.ShaderMaterial;
@@ -328,6 +334,115 @@ export class ThanosSkillsScene3DSystem {
     this.galaxySkyMesh = new THREE.Mesh(galaxyDomeGeo, this.galaxySkyMat);
     this.galaxySkyMesh.position.set(0, 0.15, -4.6);
     this.galaxyDomeGroup.add(this.galaxySkyMesh);
+
+    // 1b. Cosmic Captain America Centerpiece Blended Seamlessly with the My Skills Galaxy Theme
+    const capTexLoader = new THREE.TextureLoader();
+    this.captainHeroTex = capTexLoader.load(CAPTAIN_AMERICA_COSMIC_URL);
+    this.captainHeroTex.colorSpace = THREE.SRGBColorSpace;
+    this.captainHeroTex.minFilter = THREE.LinearFilter;
+    this.captainHeroTex.magFilter = THREE.LinearFilter;
+
+    this.captainHeroMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uCaptainMap: { value: this.captainHeroTex },
+        uTime: { value: 0 },
+        uOpacity: { value: 0.0 },
+        uStoneAccent: { value: new THREE.Color('#00e5ff') },
+        uStoneBlend: { value: 0.0 },
+      },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        varying vec2 vUv;
+
+        void main() {
+          vUv = uv;
+          vec3 pos = position;
+          pos.z += sin(uTime * 0.72 + uv.y * 2.2) * 0.045;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uCaptainMap;
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uStoneAccent;
+        uniform float uStoneBlend;
+
+        varying vec2 vUv;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float valueNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
+        void main() {
+          if (uOpacity < 0.01) discard;
+
+          vec2 uv = clamp(vUv, 0.002, 0.998);
+          vec3 origCol = texture2D(uCaptainMap, uv).rgb;
+
+          // Swirling cosmic nebula mist mask so outer rectangular borders completely dissolve
+          float nebA = valueNoise(vec2(uv.x * 5.8 - uTime * 0.06, uv.y * 7.2 + uTime * 0.05));
+          float nebB = valueNoise(vec2(uv.x * 11.5 + uTime * 0.09, uv.y * 13.0));
+          float nebPerturb = (nebA * 0.65 + nebB * 0.35 - 0.5) * 0.14;
+
+          float dx = abs(uv.x - 0.5) * 2.0;
+          float horizMask = 1.0 - smoothstep(0.24, 0.90, dx + nebPerturb);
+          float topMask = 1.0 - smoothstep(0.72, 0.99, uv.y + nebPerturb * 0.5);
+          float bottomMask = smoothstep(0.04, 0.34, uv.y + nebPerturb * 0.5);
+          float radialMask = clamp(horizMask * topMask * bottomMask, 0.0, 1.0);
+
+          float luma = dot(origCol, vec3(0.299, 0.587, 0.114));
+          float maxCh = max(origCol.r, max(origCol.g, origCol.b));
+          float minCh = min(origCol.r, min(origCol.g, origCol.b));
+          float chroma = maxCh - minCh;
+
+          // Keep Captain America, shield & glowing nebula wisps vivid while letting dark outer void turn transparent
+          float centerWeight = smoothstep(0.72, 0.14, length((uv - vec2(0.5, 0.50)) * vec2(1.22, 0.88)));
+          float featureMask = clamp(
+            centerWeight * 0.74 +
+            smoothstep(0.14, 0.52, luma) * 0.65 +
+            smoothstep(0.06, 0.28, chroma) * 0.45,
+            0.0,
+            1.0
+          );
+
+          // Harmonize cosmic glow with the active selected Skill Stone color while preserving skin & shield
+          float isCyanGlow = smoothstep(0.08, 0.30, origCol.b - origCol.r) * smoothstep(0.25, 0.85, luma);
+          vec3 themedRim = mix(origCol, origCol * (0.65 + uStoneAccent * 0.95), uStoneBlend * 0.42 * (0.4 + isCyanGlow * 0.6));
+
+          // Gentle vibranium shield energy shimmer & cosmic starlight sparkle
+          float shieldPulse = 0.88 + 0.22 * sin(uTime * 2.6 + uv.y * 8.0);
+          vec3 shieldEnergy = mix(vec3(0.15, 0.85, 1.0), uStoneAccent, uStoneBlend * 0.65);
+          vec3 finalCol = themedRim + shieldEnergy * isCyanGlow * 0.16 * shieldPulse;
+
+          float finalAlpha = radialMask * mix(0.12, 0.95, featureMask) * uOpacity;
+          gl_FragColor = vec4(finalCol, finalAlpha);
+        }
+      `,
+    });
+
+    // 3:4 aspect ratio centered inside the cosmic galaxy behind the orbiting 3D skill beacons & aircraft
+    const captainGeo = new THREE.PlaneGeometry(5.1, 6.8, 20, 24);
+    this.captainHeroMesh = new THREE.Mesh(captainGeo, this.captainHeroMat);
+    this.captainHeroMesh.position.set(0.0, 0.48, -2.15);
+    this.captainHeroMesh.renderOrder = 1;
+    this.galaxyDomeGroup.add(this.captainHeroMesh);
 
     // =========================================================================
     // 2. BUILD 3D HYPERSONIC HOLOGRAPHIC WIREFRAME SPACE AIRCRAFT
@@ -1181,9 +1296,16 @@ export class ThanosSkillsScene3DSystem {
 
     const entryGlide = 1.0 - THREE.MathUtils.smoothstep(wipeProgress, 0.0, 0.85);
 
-    // 1. Update 3D Panoramic Galaxy Background Dome
+    // 1. Update 3D Panoramic Galaxy Background Dome & Cosmic Captain America Centerpiece
     this.galaxySkyMat.uniforms.uTime.value = elapsedTime;
     this.galaxySkyMat.uniforms.uOpacity.value = 1.0;
+
+    this.captainHeroMat.uniforms.uTime.value = elapsedTime;
+    this.captainHeroMat.uniforms.uOpacity.value = THREE.MathUtils.smoothstep(
+      wipeProgress,
+      0.14,
+      0.88
+    );
 
     const activeIdx = state.activeSkillStoneIndex;
     if (activeIdx >= 0 && activeIdx < SKILLS_CATALOG.length) {
@@ -1205,8 +1327,20 @@ export class ThanosSkillsScene3DSystem {
       );
     }
 
+    this.captainHeroMat.uniforms.uStoneAccent.value.copy(
+      this.galaxySkyMat.uniforms.uStoneAccent.value
+    );
+    this.captainHeroMat.uniforms.uStoneBlend.value =
+      this.galaxySkyMat.uniforms.uStoneBlend.value;
+
     this.galaxyDomeGroup.position.set(-pointerX * 0.45, -pointerY * 0.28, 0);
     this.galaxyDomeGroup.rotation.y = pointerX * 0.05;
+    this.captainHeroMesh.position.set(
+      -pointerX * 0.16,
+      (isPortrait ? 0.56 : 0.48) - pointerY * 0.09,
+      -2.15
+    );
+    this.captainHeroMesh.scale.setScalar(isPortrait ? 0.78 : 1.0);
 
     // 2. Update 3D Hypersonic Wireframe Aircraft Flight Path & Mouse-Controlled 3D Rotation
     const flightMotion = overrides.reducedMotion ? 0.1 : 1.0;
@@ -1338,6 +1472,8 @@ export class ThanosSkillsScene3DSystem {
   public dispose() {
     this.disposed = true;
     this.galaxySkyMat.dispose();
+    this.captainHeroMat.dispose();
+    this.captainHeroTex.dispose();
     this.holoHullMat.dispose();
     this.holoWireMat.dispose();
     this.holoFeatureLineMat.dispose();

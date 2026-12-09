@@ -3,6 +3,7 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { PORTFOLIO_PROJECTS } from '../data/projectsCatalog';
 import { cosmicAudio } from '../utils/cosmicAudio';
 import { LoadingSpaceParticles3D } from './LoadingSpaceParticles3D';
+import captainAmericaCosmicUrl from '../assets/images/captain_america_cosmic_1796830111520.jpg';
 
 interface ExperienceLoadingScreenProps {
   onEnterExperience: (soundEnabled: boolean) => void;
@@ -15,7 +16,9 @@ const THREE_D_TEXTURE_URLS: string[] = [
   '/assets/aistudio/ironman_blue_neon_57f7be01.jpg',
   '/assets/aistudio/aircarft_6ac567d8.png',
   '/assets/aistudio/Gemini_Generated_Image_rnhzk3rnhzk3rnhz_0df0726a.jpeg',
+  '/assets/aistudio/thor-640_dec75443.jpg',
   '/assets/aistudio/wp6650243-avengers-endgame-thanos-wallpapers_04bf29a3.jpg',
+  captainAmericaCosmicUrl,
 ];
 
 function preloadImageAsset(url: string): Promise<void> {
