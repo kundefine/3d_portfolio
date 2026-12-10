@@ -85,6 +85,8 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
   cinematicStateRef,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  const bottomDockRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
 
   const [activeSkillIndex, setActiveSkillIndex] = useState<number>(-1);
@@ -107,8 +109,15 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
 
       if (rootRef.current) {
         const isVisible = effectiveOpacity > 0.02;
+        const isInteractive = effectiveOpacity > 0.4;
         rootRef.current.style.visibility = isVisible ? 'visible' : 'hidden';
         rootRef.current.style.opacity = effectiveOpacity.toFixed(3);
+        if (topBarRef.current) {
+          topBarRef.current.style.pointerEvents = isInteractive ? 'auto' : 'none';
+        }
+        if (bottomDockRef.current) {
+          bottomDockRef.current.style.pointerEvents = isInteractive ? 'auto' : 'none';
+        }
 
         if (projectsReveal > 0.01 && projectsReveal < 0.99) {
           // Dissolve #skills from the bottom UPWARD as the Thor Thunder surges upward
@@ -216,7 +225,11 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
       className="fixed inset-0 z-25 pointer-events-none flex flex-col justify-between pt-16 pb-11 select-none overflow-hidden"
     >
       {/* Top Header Bar */}
-      <div className="relative z-20 pointer-events-auto flex flex-wrap items-center justify-between gap-3 px-5 sm:px-10 lg:px-14">
+      <div
+        ref={topBarRef}
+        style={{ pointerEvents: 'none' }}
+        className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 sm:px-10 lg:px-14"
+      >
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2.5 text-xs font-mono tracking-wider uppercase text-[#cbd5e1]">
             <span
@@ -254,7 +267,11 @@ export const SkillsSectionOverlay: React.FC<SkillsSectionOverlayProps> = ({
       </div>
 
       {/* Bottom Continuous 3D Skill Slider Dock */}
-      <div className="relative z-20 pointer-events-auto w-full mt-auto">
+      <div
+        ref={bottomDockRef}
+        style={{ pointerEvents: 'none' }}
+        className="relative z-20 w-full mt-auto"
+      >
         {/* Slider Controls Sub-Header */}
         <div className="flex items-center justify-between px-5 sm:px-10 lg:px-14 mb-2.5">
           <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-slate-300/90">

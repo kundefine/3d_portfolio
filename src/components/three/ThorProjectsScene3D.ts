@@ -657,7 +657,11 @@ export class ThorProjectsScene3DSystem {
           (cfg.isMajor ? 1.4 + Math.random() * 1.8 : 1.1 + Math.random() * 2.4);
 
         // Trigger spatialized thunderclap synced to this bolt's X position when MY PROJECTS is active
-        if (!overrides.reducedMotion && (state.projectsRevealProgress || 0) >= 0.35) {
+        if (
+          !overrides.reducedMotion &&
+          (state.projectsRevealProgress || 0) >= 0.35 &&
+          (state.endTransitionProgress || 0) < 0.25
+        ) {
           const stereoPan = (cfg.x - 0.5) * 1.5;
           cosmicAudio.playThunderStrike(cfg.isMajor, stereoPan);
         }
@@ -725,7 +729,11 @@ export class ThorProjectsScene3DSystem {
         trt.duration = 0.92 + Math.random() * 0.42;
         trt.nextStrikeTime = elapsedTime + 1.35 + Math.random() * 1.9;
 
-        if (!overrides.reducedMotion && (state.projectsRevealProgress || 0) >= 0.35) {
+        if (
+          !overrides.reducedMotion &&
+          (state.projectsRevealProgress || 0) >= 0.35 &&
+          (state.endTransitionProgress || 0) < 0.25
+        ) {
           cosmicAudio.playThunderStrike(true, 0);
         }
       }

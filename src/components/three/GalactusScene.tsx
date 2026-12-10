@@ -320,18 +320,26 @@ export const GalactusScene: React.FC<GalactusSceneProps> = ({
       const state = cinematicStateRef.current;
       const overrides = overridesRef.current;
 
-      const dampLambda = isSoftwareGl ? 18 : 7.5;
+      const dampLambda = isSoftwareGl ? 18 : 12.5;
       dampedPointerX = THREE.MathUtils.damp(dampedPointerX, targetPointerX, 4.5, delta);
       dampedPointerY = THREE.MathUtils.damp(dampedPointerY, targetPointerY, 4.5, delta);
 
       const isPortrait = camera.aspect < 0.85;
       const mobileZOffset = isPortrait ? 1.85 : 0.0;
 
-      dampedCamZ = THREE.MathUtils.damp(dampedCamZ, state.cameraZ + mobileZOffset, dampLambda, delta);
-      dampedCamY = THREE.MathUtils.damp(dampedCamY, state.cameraY, dampLambda, delta);
-      dampedLookX = THREE.MathUtils.damp(dampedLookX, state.cameraLookX, dampLambda, delta);
-      dampedLookY = THREE.MathUtils.damp(dampedLookY, state.cameraLookY, dampLambda, delta);
-      dampedFov = THREE.MathUtils.damp(dampedFov, state.cameraFov, dampLambda, delta);
+      if (overrides.reducedMotion) {
+        dampedCamZ = state.cameraZ + mobileZOffset;
+        dampedCamY = state.cameraY;
+        dampedLookX = state.cameraLookX;
+        dampedLookY = state.cameraLookY;
+        dampedFov = state.cameraFov;
+      } else {
+        dampedCamZ = THREE.MathUtils.damp(dampedCamZ, state.cameraZ + mobileZOffset, dampLambda, delta);
+        dampedCamY = THREE.MathUtils.damp(dampedCamY, state.cameraY, dampLambda, delta);
+        dampedLookX = THREE.MathUtils.damp(dampedLookX, state.cameraLookX, dampLambda, delta);
+        dampedLookY = THREE.MathUtils.damp(dampedLookY, state.cameraLookY, dampLambda, delta);
+        dampedFov = THREE.MathUtils.damp(dampedFov, state.cameraFov, dampLambda, delta);
+      }
 
       if (Math.abs(camera.fov - dampedFov) > 0.05) {
         camera.fov = dampedFov;

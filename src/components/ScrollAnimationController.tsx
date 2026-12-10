@@ -15,7 +15,51 @@ interface ScrollAnimationControllerProps {
   onStageChange: (stage: SceneStage, progress: number) => void;
 }
 
-const VIRTUAL_SCROLL_DISTANCE = 3600;
+const VIRTUAL_SCROLL_DISTANCE = 4000;
+const MAX_EVENT_DELTA_PX = 120;
+
+interface TransitionZone {
+  start: number;
+  end: number;
+  maxSpeedPerSec: number;
+}
+
+const TRANSITION_ZONES: TransitionZone[] = [
+  // Transition 1: Hero (Galactus) <-> About (3D Iron Man Hologram)
+  { start: 0.435, end: 0.515, maxSpeedPerSec: 0.095 },
+  // Transition 2: About <-> My Skills (Reality Stone Wipe)
+  { start: 0.625, end: 0.712, maxSpeedPerSec: 0.095 },
+  // Transition 3: My Skills <-> My Projects (Thor Thunder Strike & Upward Surge)
+  { start: 0.805, end: 0.912, maxSpeedPerSec: 0.105 },
+  // Transition 4A: My Projects Blip Dust Particle Disintegration
+  { start: 0.930, end: 0.972, maxSpeedPerSec: 0.048 },
+  // Transition 4B: Storm Sky <-> End Section (Endgame Gauntlet Wipe)
+  { start: 0.969, end: 0.992, maxSpeedPerSec: 0.036 },
+];
+
+function isInsideOrNearTransition(p: number): boolean {
+  for (let i = 0; i < TRANSITION_ZONES.length; i++) {
+    const z = TRANSITION_ZONES[i];
+    if (p >= z.start - 0.015 && p <= z.end + 0.015) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getSpeedLimitForSegment(fromP: number, toP: number): number {
+  const minP = Math.min(fromP, toP);
+  const maxP = Math.max(fromP, toP);
+  let limit = maxP >= 0.905 ? 0.22 : minP >= 0.51 ? 0.30 : 0.42;
+
+  for (let i = 0; i < TRANSITION_ZONES.length; i++) {
+    const z = TRANSITION_ZONES[i];
+    if (maxP >= z.start && minP <= z.end) {
+      limit = Math.min(limit, z.maxSpeedPerSec);
+    }
+  }
+  return limit;
+}
 
 export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps> = ({
   cinematicStateRef,
@@ -290,10 +334,10 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
       {
         aboutRevealProgress: 0.0,
         particleWarpSpeed: 0.28,
-        duration: 1.5,
+        duration: 1.2,
         ease: 'power2.out',
       },
-      70.5
+      69.8
     );
 
     // =========================================================================
@@ -422,13 +466,98 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
     let touchStartY = 0;
     let rafId = 0;
     let lastTime = performance.now();
+    let expressSeekActive = false;
+
+    // Cooldowns to prevent rapid audio retriggering when jiggling across boundaries
+    let lastHomeAudioAt = -1000;
+    let lastSkillsAudioAt = -1000;
+    let lastProjectsAudioAt = -1000;
+    let lastEndAudioAt = -1000;
+    const AUDIO_COOLDOWN_MS = 380;
+
+    const syncAudioZoneFlags = (p: number) => {
+      wasInAboutZone = p >= 0.445;
+      wasInSkillsZone = p >= 0.632;
+      wasInProjectsZone = p >= 0.812;
+      wasInEndZone = p >= 0.934;
+    };
+
+    const applyManualDelta = (rawDeltaPx: number) => {
+      expressSeekActive = false;
+      const clampedPx = Math.max(
+        -MAX_EVENT_DELTA_PX,
+        Math.min(MAX_EVENT_DELTA_PX, rawDeltaPx)
+      );
+      const deltaProgress = clampedPx / VIRTUAL_SCROLL_DISTANCE;
+      const maxLead =
+        isInsideOrNearTransition(smoothedProgress) ||
+        isInsideOrNearTransition(targetProgress)
+          ? 0.075
+          : 0.135;
+
+      const nextTarget = targetProgress + deltaProgress;
+      const minAllowed = Math.max(0, smoothedProgress - maxLead);
+      const maxAllowed = Math.min(1, smoothedProgress + maxLead);
+      targetProgress = Math.max(minAllowed, Math.min(maxAllowed, nextTarget));
+    };
 
     // Expose programmatic seek handler for scene chapter buttons & navigation links
     seekToProgressRef.current = (ratio: number) => {
-      targetProgress = Math.max(0, Math.min(1, ratio));
+      const clampedRatio = Math.max(0, Math.min(1, ratio));
+      targetProgress = clampedRatio;
       if (overridesRef.current.reducedMotion) {
         smoothedProgress = targetProgress;
+        expressSeekActive = false;
+        syncAudioZoneFlags(smoothedProgress);
+      } else {
+        expressSeekActive = Math.abs(clampedRatio - smoothedProgress) > 0.28;
       }
+    };
+
+    const canScrollableOverlayHandleWheel = (
+      e: WheelEvent | TouchEvent,
+      deltaYHint: number
+    ): boolean => {
+      if (!(e.target instanceof Element)) return false;
+      const scrollableOverlay = e.target.closest(
+        '[data-scrollable-overlay="true"]'
+      ) as HTMLElement | null;
+
+      if (!scrollableOverlay) return false;
+
+      const isInsideProjects = Boolean(scrollableOverlay.closest('#projects'));
+      const projectsReady =
+        (state.projectsRevealProgress || 0) >= 0.99 &&
+        (state.itemsVanishProgress || 0) < 0.02;
+
+      if (isInsideProjects && !projectsReady) {
+        return false;
+      }
+
+      const isHorizontalRow =
+        scrollableOverlay.scrollWidth > scrollableOverlay.clientWidth + 2 &&
+        scrollableOverlay.scrollHeight <= scrollableOverlay.clientHeight + 2;
+
+      if (!isHorizontalRow) {
+        return true;
+      }
+
+      const atLeftEdgeScrollingUp =
+        scrollableOverlay.scrollLeft <= 1 && deltaYHint < 0;
+      const atRightEdgeScrollingDown =
+        scrollableOverlay.scrollLeft + scrollableOverlay.clientWidth >=
+          scrollableOverlay.scrollWidth - 2 && deltaYHint > 0;
+
+      if (e instanceof WheelEvent) {
+        const mostlyVertical = Math.abs(e.deltaY) >= Math.abs(e.deltaX);
+        if (mostlyVertical && (atLeftEdgeScrollingUp || atRightEdgeScrollingDown)) {
+          return false;
+        }
+      } else if (atLeftEdgeScrollingUp || atRightEdgeScrollingDown) {
+        return false;
+      }
+
+      return true;
     };
 
     const handleWheel = (e: WheelEvent) => {
@@ -436,53 +565,15 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
         e.preventDefault();
         return;
       }
-      if (e.target instanceof Element) {
-        const scrollableOverlay = e.target.closest(
-          '[data-scrollable-overlay="true"]'
-        ) as HTMLElement | null;
-
-        if (scrollableOverlay) {
-          const isInsideProjects = Boolean(scrollableOverlay.closest('#projects'));
-          const projectsReady =
-            (state.projectsRevealProgress || 0) >= 0.99 &&
-            (state.itemsVanishProgress || 0) < 0.02;
-
-          if (!isInsideProjects || projectsReady) {
-            // If hovering over the horizontal projects strip and scrolling UP from the very start
-            // (to return to My Skills) or scrolling DOWN past the last card (to enter End Section),
-            // fall through to the master virtual scroll.
-            const isHorizontalRow =
-              scrollableOverlay.scrollWidth > scrollableOverlay.clientWidth + 2 &&
-              scrollableOverlay.scrollHeight <= scrollableOverlay.clientHeight + 2;
-
-            const atLeftEdgeScrollingUp =
-              isHorizontalRow &&
-              scrollableOverlay.scrollLeft <= 1 &&
-              e.deltaY < 0 &&
-              Math.abs(e.deltaY) >= Math.abs(e.deltaX);
-
-            const atRightEdgeScrollingDown =
-              isHorizontalRow &&
-              scrollableOverlay.scrollLeft + scrollableOverlay.clientWidth >=
-                scrollableOverlay.scrollWidth - 2 &&
-              e.deltaY > 0 &&
-              Math.abs(e.deltaY) >= Math.abs(e.deltaX);
-
-            if (!atLeftEdgeScrollingUp && !atRightEdgeScrollingDown) {
-              return;
-            }
-          }
-        }
+      if (canScrollableOverlayHandleWheel(e, e.deltaY)) {
+        return;
       }
       e.preventDefault();
       // Normalize wheel delta across mouse wheels and trackpads
       const rawDelta =
         e.deltaMode === 1 ? e.deltaY * 36 : e.deltaMode === 2 ? e.deltaY * 360 : e.deltaY;
 
-      targetProgress = Math.max(
-        0,
-        Math.min(1, targetProgress + rawDelta / VIRTUAL_SCROLL_DISTANCE)
-      );
+      applyManualDelta(rawDelta);
     };
 
     const handleTouchStart = (e: TouchEvent) => {
@@ -495,26 +586,16 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
       if (document.body.dataset.loadingLocked === 'true') {
         return;
       }
-      if (e.target instanceof Element) {
-        const scrollableOverlay = e.target.closest(
-          '[data-scrollable-overlay="true"]'
-        );
-        if (scrollableOverlay) {
-          const isInsideProjects = Boolean(scrollableOverlay.closest('#projects'));
-          if (!isInsideProjects || (state.projectsRevealProgress || 0) >= 0.99) {
-            return;
-          }
-        }
-      }
       if (e.touches.length === 0) return;
       const currentY = e.touches[0].clientY;
-      const deltaY = (touchStartY - currentY) * 3.0;
+      const deltaY = (touchStartY - currentY) * 2.6;
       touchStartY = currentY;
 
-      targetProgress = Math.max(
-        0,
-        Math.min(1, targetProgress + deltaY / VIRTUAL_SCROLL_DISTANCE)
-      );
+      if (canScrollableOverlayHandleWheel(e, deltaY)) {
+        return;
+      }
+
+      applyManualDelta(deltaY);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -529,84 +610,149 @@ export const ScrollAnimationController: React.FC<ScrollAnimationControllerProps>
       }
       if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
         e.preventDefault();
-        const step = e.key === 'ArrowDown' ? 0.065 : 0.16;
-        targetProgress = Math.max(0, Math.min(1, targetProgress + step));
+        expressSeekActive = false;
+        const step = e.key === 'ArrowDown' ? 0.055 : 0.12;
+        const maxLead = isInsideOrNearTransition(smoothedProgress) ? 0.085 : 0.14;
+        targetProgress = Math.max(
+          0,
+          Math.min(1, Math.min(smoothedProgress + maxLead, targetProgress + step))
+        );
       } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
         e.preventDefault();
-        const step = e.key === 'ArrowUp' ? 0.065 : 0.16;
-        targetProgress = Math.max(0, Math.min(1, targetProgress - step));
+        expressSeekActive = false;
+        const step = e.key === 'ArrowUp' ? 0.055 : 0.12;
+        const maxLead = isInsideOrNearTransition(smoothedProgress) ? 0.085 : 0.14;
+        targetProgress = Math.max(
+          0,
+          Math.min(1, Math.max(smoothedProgress - maxLead, targetProgress - step))
+        );
       } else if (e.key === 'Home') {
         e.preventDefault();
-        targetProgress = 0;
+        seekToProgressRef.current?.(0);
       } else if (e.key === 'End') {
         e.preventDefault();
-        targetProgress = 1;
+        seekToProgressRef.current?.(1);
       }
     };
 
     const updateVirtualScroll = (now: number) => {
-      const dt = Math.min(0.1, (now - lastTime) * 0.001);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
       lastTime = now;
 
       // Auto-Scroll tour mode advances targetProgress smoothly and loops
       if (overridesRef.current.autoPlayDemo) {
+        expressSeekActive = false;
         if (targetProgress >= 0.998) {
           targetProgress = 0;
           smoothedProgress = 0;
+          syncAudioZoneFlags(0);
         } else {
           targetProgress = Math.min(1, targetProgress + dt * 0.075);
         }
       }
 
-      // Snappy damping toward targetProgress so slide changes on scroll feel immediate
-      const lerpFactor = overridesRef.current.reducedMotion
-        ? 1.0
-        : 1.0 - Math.exp(-15.0 * dt);
-      smoothedProgress += (targetProgress - smoothedProgress) * lerpFactor;
-
-      if (Math.abs(targetProgress - smoothedProgress) < 0.00005) {
+      if (overridesRef.current.reducedMotion) {
         smoothedProgress = targetProgress;
+        expressSeekActive = false;
+      } else {
+        const diff = targetProgress - smoothedProgress;
+        if (Math.abs(diff) < 0.00005) {
+          smoothedProgress = targetProgress;
+          expressSeekActive = false;
+        } else {
+          const lerpFactor = 1.0 - Math.exp(-12.0 * dt);
+          let step = diff * lerpFactor;
+
+          if (expressSeekActive) {
+            // Fast, smooth glide across skipped middle chapters without strobing audio
+            const dist = Math.abs(diff);
+            const expressSpeed = dist > 0.12 ? 1.55 : 0.45;
+            const maxStep = expressSpeed * dt;
+            if (Math.abs(step) > maxStep) {
+              step = Math.sign(step) * maxStep;
+            }
+            if (dist <= 0.05) {
+              expressSeekActive = false;
+            }
+          } else {
+            // Strictly pace transitions so fast scrolling never skips or tears a wipe
+            const predictedNext = smoothedProgress + step;
+            const speedLimit = getSpeedLimitForSegment(
+              smoothedProgress,
+              predictedNext
+            );
+            const maxStep = speedLimit * dt;
+            if (Math.abs(step) > maxStep) {
+              step = Math.sign(step) * maxStep;
+            }
+          }
+
+          smoothedProgress = Math.max(0, Math.min(1, smoothedProgress + step));
+        }
       }
 
-      // Play spatial transition sound (/assets/aistudio/home-transition_8ecda214.wav)
-      // synchronized with Transition 1 (0.44 -> 0.51) between Screen 1 (Home/Hero) and Screen 2 (About):
-      // - Fires at 0.445 when scrolling down from Home into About (right as Galactus begins dissolving)
-      // - Fires at 0.495 when scrolling up from About back into Home (right as About dissolves back to Galactus)
-      if (!wasInAboutZone && smoothedProgress >= 0.445) {
-        wasInAboutZone = true;
-        cosmicAudio.playHomeTransitionSound();
-      } else if (wasInAboutZone && smoothedProgress <= 0.495) {
-        wasInAboutZone = false;
-        cosmicAudio.playHomeTransitionSound();
-      }
+      if (expressSeekActive) {
+        syncAudioZoneFlags(smoothedProgress);
+      } else {
+        // Transition 1 audio (Home <-> About)
+        if (!wasInAboutZone && smoothedProgress >= 0.445) {
+          wasInAboutZone = true;
+          if (now - lastHomeAudioAt > AUDIO_COOLDOWN_MS) {
+            lastHomeAudioAt = now;
+            cosmicAudio.playHomeTransitionSound();
+          }
+        } else if (wasInAboutZone && smoothedProgress <= 0.495) {
+          wasInAboutZone = false;
+          if (now - lastHomeAudioAt > AUDIO_COOLDOWN_MS) {
+            lastHomeAudioAt = now;
+            cosmicAudio.playHomeTransitionSound();
+          }
+        }
 
-      // Play the exact same transition sound (/assets/aistudio/home-transition_8ecda214.wav)
-      // synchronized with Transition 2 (0.63 -> 0.71) between Screen 2 (About) and Screen 3 (MY SKILLS):
-      if (!wasInSkillsZone && smoothedProgress >= 0.632) {
-        wasInSkillsZone = true;
-        cosmicAudio.playHomeTransitionSound();
-      } else if (wasInSkillsZone && smoothedProgress <= 0.702) {
-        wasInSkillsZone = false;
-        cosmicAudio.playHomeTransitionSound();
-      }
+        // Transition 2 audio (About <-> My Skills Reality Stone wipe)
+        if (!wasInSkillsZone && smoothedProgress >= 0.632) {
+          wasInSkillsZone = true;
+          if (now - lastSkillsAudioAt > AUDIO_COOLDOWN_MS) {
+            lastSkillsAudioAt = now;
+            cosmicAudio.playHomeTransitionSound();
+          }
+        } else if (wasInSkillsZone && smoothedProgress <= 0.702) {
+          wasInSkillsZone = false;
+          if (now - lastSkillsAudioAt > AUDIO_COOLDOWN_MS) {
+            lastSkillsAudioAt = now;
+            cosmicAudio.playHomeTransitionSound();
+          }
+        }
 
-      // Play Thor Thunder transition sound synchronized with Transition 3 (0.81 -> 0.91)
-      // between Screen 3 (MY SKILLS) and Screen 4 (MY PROJECTS):
-      if (!wasInProjectsZone && smoothedProgress >= 0.812) {
-        wasInProjectsZone = true;
-        cosmicAudio.playThorThunderTransitionSound();
-      } else if (wasInProjectsZone && smoothedProgress <= 0.902) {
-        wasInProjectsZone = false;
-        cosmicAudio.playThorThunderTransitionSound();
-      }
+        // Transition 3 audio (My Skills <-> My Projects Thor Thunder)
+        if (!wasInProjectsZone && smoothedProgress >= 0.812) {
+          wasInProjectsZone = true;
+          if (now - lastProjectsAudioAt > AUDIO_COOLDOWN_MS) {
+            lastProjectsAudioAt = now;
+            cosmicAudio.playThorThunderTransitionSound();
+          }
+        } else if (wasInProjectsZone && smoothedProgress <= 0.902) {
+          wasInProjectsZone = false;
+          if (now - lastProjectsAudioAt > AUDIO_COOLDOWN_MS) {
+            lastProjectsAudioAt = now;
+            cosmicAudio.playThorThunderTransitionSound();
+          }
+        }
 
-      // Play Blip/Snap ash disintegration sound synchronized with Transition 4 Phase A (0.932 -> 0.972)
-      if (!wasInEndZone && smoothedProgress >= 0.934) {
-        wasInEndZone = true;
-        cosmicAudio.playBlipDisintegrationSound();
-      } else if (wasInEndZone && smoothedProgress <= 0.968) {
-        wasInEndZone = false;
-        cosmicAudio.playBlipDisintegrationSound();
+        // Transition 4A audio (Blip/Snap ash disintegration)
+        if (!wasInEndZone && smoothedProgress >= 0.934) {
+          wasInEndZone = true;
+          if (now - lastEndAudioAt > AUDIO_COOLDOWN_MS) {
+            lastEndAudioAt = now;
+            cosmicAudio.playBlipDisintegrationSound();
+          }
+        } else if (wasInEndZone && smoothedProgress <= 0.968) {
+          wasInEndZone = false;
+          if (now - lastEndAudioAt > AUDIO_COOLDOWN_MS) {
+            lastEndAudioAt = now;
+            cosmicAudio.playBlipDisintegrationSound();
+          }
+        }
       }
 
       // Scrub the GSAP master timeline to smoothedProgress

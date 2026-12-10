@@ -32,6 +32,8 @@ export const EndSectionOverlay: React.FC<EndSectionOverlayProps> = ({
   onContactClick,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  const bottomFooterRef = useRef<HTMLDivElement | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
   useEffect(() => {
@@ -43,8 +45,15 @@ export const EndSectionOverlay: React.FC<EndSectionOverlayProps> = ({
 
       if (rootRef.current) {
         const isVisible = reveal > 0.02;
+        const isInteractive = reveal > 0.35;
         rootRef.current.style.visibility = isVisible ? 'visible' : 'hidden';
         rootRef.current.style.opacity = Math.min(1, reveal * 1.15).toFixed(3);
+        if (topBarRef.current) {
+          topBarRef.current.style.pointerEvents = isInteractive ? 'auto' : 'none';
+        }
+        if (bottomFooterRef.current) {
+          bottomFooterRef.current.style.pointerEvents = isInteractive ? 'auto' : 'none';
+        }
       }
 
       rafId = requestAnimationFrame(syncFrom3DState);
@@ -69,7 +78,11 @@ export const EndSectionOverlay: React.FC<EndSectionOverlayProps> = ({
       className="fixed inset-0 z-28 pointer-events-none flex flex-col justify-between px-5 sm:px-10 lg:px-14 pt-16 pb-10 select-none overflow-hidden"
     >
       {/* Top Minimal Bar */}
-      <div className="relative z-20 pointer-events-auto max-w-[1320px] w-full mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div
+        ref={topBarRef}
+        style={{ pointerEvents: 'none' }}
+        className="relative z-20 max-w-[1320px] w-full mx-auto flex flex-wrap items-center justify-between gap-3"
+      >
         <div className="flex items-center gap-2.5">
           <h2 className="font-display font-bold text-base sm:text-lg tracking-tight text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.95)]">
             End · Finale
@@ -103,7 +116,11 @@ export const EndSectionOverlay: React.FC<EndSectionOverlayProps> = ({
       {/* Center 100% Unobstructed for the Endgame Infinity Gauntlet Wallpaper */}
 
       {/* Bottom Clean Closing Footer & Contact Actions (Left-Aligned) */}
-      <div className="relative z-20 pointer-events-auto max-w-[1320px] w-full mx-auto mt-auto flex flex-col items-start gap-4">
+      <div
+        ref={bottomFooterRef}
+        style={{ pointerEvents: 'none' }}
+        className="relative z-20 max-w-[1320px] w-full mx-auto mt-auto flex flex-col items-start gap-4"
+      >
         <div className="max-w-lg">
           <h3 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-white [text-wrap:balance] [text-shadow:0_2px_14px_rgba(0,0,0,0.98)]">
             Let&apos;s build something scalable and built to last.

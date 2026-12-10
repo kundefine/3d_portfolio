@@ -128,8 +128,12 @@ export const AboutSectionOverlay: React.FC<AboutSectionOverlayProps> = ({
 
     const dir = slideDirRef.current;
 
-    // Play the holographic slide swoosh + zigzag/ripple chime whenever switching slides
-    if ((cinematicStateRef.current.aboutRevealProgress || 0) > 0.25) {
+    // Play the holographic slide swoosh + zigzag/ripple chime whenever switching slides in active view
+    const curState = cinematicStateRef.current;
+    if (
+      (curState.aboutRevealProgress || 0) > 0.45 &&
+      (curState.skillsRevealProgress || 0) < 0.25
+    ) {
       cosmicAudio.playSlideTransitionSound(dir);
     }
 

@@ -203,7 +203,7 @@ export const SCENE_CHAPTERS: Array<{
     stage: 7,
     title: 'Scene 07 · About Section · 3D Iron Man Blue Neon',
     subtitle: 'Galactus dissolves into deep space as the 3D Iron Man Blue Neon Hologram emerges.',
-    scrollTargetRatio: 0.48,
+    scrollTargetRatio: 0.525,
   },
   {
     stage: 8,

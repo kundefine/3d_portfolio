@@ -92,6 +92,8 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
   cinematicStateRef,
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  const stripHeaderRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const blipCacheRef = useRef<Array<{
     el: HTMLElement;
@@ -275,6 +277,12 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
       }
 
       // Only allow sliding/interacting with project items AFTER the transition completes
+      if (topBarRef.current) {
+        topBarRef.current.style.pointerEvents = isTransitionFinished ? 'auto' : 'none';
+      }
+      if (stripHeaderRef.current) {
+        stripHeaderRef.current.style.pointerEvents = isTransitionFinished ? 'auto' : 'none';
+      }
       if (rowRef.current) {
         rowRef.current.style.pointerEvents = isTransitionFinished ? 'auto' : 'none';
         if (isTransitionFinished) {
@@ -302,7 +310,8 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
 
   const handleScrollRow = useCallback(
     (direction: -1 | 1) => {
-      if ((cinematicStateRef.current.projectsRevealProgress || 0) < 0.99) {
+      const s = cinematicStateRef.current;
+      if ((s.projectsRevealProgress || 0) < 0.99 || (s.itemsVanishProgress || 0) >= 0.02) {
         return;
       }
       if (!rowRef.current) return;
@@ -319,7 +328,8 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
   // strictly after the transition to MY PROJECTS has completed
   const handleRowWheel = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
-      if ((cinematicStateRef.current.projectsRevealProgress || 0) < 0.99) {
+      const s = cinematicStateRef.current;
+      if ((s.projectsRevealProgress || 0) < 0.99 || (s.itemsVanishProgress || 0) >= 0.02) {
         return;
       }
       const el = rowRef.current;
@@ -362,7 +372,11 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
         className="fixed inset-0 z-26 pointer-events-none flex flex-col justify-between px-4 sm:px-8 lg:px-12 pt-16 pb-10 select-none overflow-hidden"
       >
         {/* Minimal Transparent Top Command Row */}
-        <div className="relative z-20 pointer-events-auto max-w-[1360px] w-full mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div
+          ref={topBarRef}
+          style={{ pointerEvents: 'none' }}
+          className="relative z-20 max-w-[1360px] w-full mx-auto flex flex-wrap items-center justify-between gap-3"
+        >
           <div className="flex flex-wrap items-center gap-4">
             <div data-blip-item="true" className="flex items-center gap-2">
               <Zap
@@ -417,7 +431,11 @@ export const ProjectsSectionOverlay: React.FC<ProjectsSectionOverlayProps> = ({
         {/* Bottom Single-Row Transparent Projects Strip */}
         <div className="relative z-20 max-w-[1360px] w-full mx-auto mt-auto flex flex-col gap-2.5">
           {/* Subtle Single-Row Navigation Header */}
-          <div className="pointer-events-auto flex items-center justify-between gap-3">
+          <div
+            ref={stripHeaderRef}
+            style={{ pointerEvents: 'none' }}
+            className="flex items-center justify-between gap-3"
+          >
             <span
               data-blip-item="true"
               className="text-xs font-mono text-slate-200 [text-shadow:0_2px_8px_rgba(0,0,0,0.95)]"
